@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Stage, Layer, Rect, Ellipse, Line, Arrow } from "react-konva";
+import { Stage, Layer, Shape as KonvaShape, Line, Arrow } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { screenToWorld, zoomAroundPoint } from "@/lib/geometry";
+import { drawShapeRough } from "@/lib/render";
 
 const DRAWABLE_TOOLS = [
   "rectangle", "diamond", "ellipse", "line", "arrow", "pencil",
@@ -22,53 +23,47 @@ function dashFor(style: BoardElement["strokeStyle"], sw: number): number[] | und
 }
 
 function ElementNode({ el }: { el: BoardElement }) {
-  const fill = el.fill === "transparent" ? undefined : el.fill;
+  // Closed shapes render through roughjs into Konva's scene context.
+  if (el.type === "rectangle" || el.type === "diamond" || el.type === "ellipse") {
+    return (
+      <KonvaShape
+        sceneFunc={(ctx) => drawShapeRough(ctx, el)}
+        opacity={el.opacity}
+        listening={false}
+      />
+    );
+  }
+
+  // Lines / arrows / pencil use native Konva nodes.
   const dash = dashFor(el.strokeStyle, el.strokeWidth);
   const lineCap = el.strokeStyle === "dotted" ? ("round" as const) : undefined;
-  const shared = {
-    stroke: el.stroke,
-    strokeWidth: el.strokeWidth,
-    fill,
-    dash,
-    lineCap,
-    opacity: el.opacity,
-    listening: false,
-  };
 
   switch (el.type) {
-    case "rectangle":
-      return <Rect x={el.x} y={el.y} width={el.width} height={el.height} {...shared} />;
-    case "ellipse":
-      return (
-        <Ellipse
-          x={el.x + el.width / 2}
-          y={el.y + el.height / 2}
-          radiusX={el.width / 2}
-          radiusY={el.height / 2}
-          {...shared}
-        />
-      );
-    case "diamond": {
-      const cx = el.x + el.width / 2;
-      const cy = el.y + el.height / 2;
+    case "line":
       return (
         <Line
-          points={[cx, el.y, el.x + el.width, cy, cx, el.y + el.height, el.x, cy]}
-          closed
-          {...shared}
+          points={el.points ?? []}
+          stroke={el.stroke}
+          strokeWidth={el.strokeWidth}
+          dash={dash}
+          lineCap={lineCap}
+          opacity={el.opacity}
+          listening={false}
         />
       );
-    }
-    case "line":
-      return <Line points={el.points ?? []} {...shared} />;
     case "arrow":
       return (
         <Arrow
           points={el.points ?? []}
+          stroke={el.stroke}
+          strokeWidth={el.strokeWidth}
+          dash={dash}
+          lineCap={lineCap}
+          opacity={el.opacity}
           pointerLength={12}
           pointerWidth={12}
-          {...shared}
           fill={el.stroke} // arrowhead fills with stroke color, not shape fill
+          listening={false}
         />
       );
     case "pencil":
@@ -197,6 +192,8 @@ export function CanvasStage() {
         strokeStyle: s.strokeStyle,
         fill: s.fill,
         opacity: s.opacity,
+        sloppiness: s.sloppiness,
+        edges: s.edges,
       };
 
       if (activeTool === "pencil") {

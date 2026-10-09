@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
+import { yElements } from "@/lib/collab/doc";
 
 export type ElementType =
   | "rectangle"
@@ -24,6 +25,9 @@ export interface BoardElement {
   strokeStyle: "solid" | "dashed" | "dotted";
   fill: string;
   opacity: number;
+  // Closed shapes (roughjs):
+  sloppiness: 0 | 1 | 2; // smooth | natural | rough
+  edges: "straight" | "rounded";
 }
 
 interface ElementState {
@@ -51,7 +55,8 @@ function isMeaningful(draft: BoardElement): boolean {
 }
 
 export const useElementStore = create<ElementState>((set) => ({
-  elements: [],
+  // Mirror of the Y.Array — kept in sync via observeDeep below.
+  elements: yElements.toArray(),
   draft: null,
 
   startDraft: (el) => set({ draft: { ...el, id: nanoid(10) } }),
@@ -59,13 +64,26 @@ export const useElementStore = create<ElementState>((set) => ({
   updateDraft: (patch) =>
     set((s) => (s.draft ? { draft: { ...s.draft, ...patch } } : {})),
 
-  commitDraft: () =>
-    set((s) => {
-      if (!s.draft || !isMeaningful(s.draft)) return { draft: null };
-      return { elements: [...s.elements, s.draft], draft: null };
-    }),
+  commitDraft: () => {
+    const draft = useElementStore.getState().draft;
+    if (!draft || !isMeaningful(draft)) {
+      set({ draft: null });
+      return;
+    }
+    // Single transaction — later, Y.UndoManager will capture exactly this.
+    yElements.push([draft]);
+    set({ draft: null });
+  },
 
   discardDraft: () => set({ draft: null }),
 
-  clear: () => set({ elements: [], draft: null }),
+  clear: () => {
+    if (yElements.length > 0) yElements.delete(0, yElements.length);
+  },
 }));
+
+// Keep the Zustand mirror in sync with the Y.Doc. This also fires for remote
+// changes (y-webrtc) and persistence loads (y-indexeddb) added in later phases.
+yElements.observe(() => {
+  useElementStore.setState({ elements: yElements.toArray() });
+});
