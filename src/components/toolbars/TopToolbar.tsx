@@ -1,0 +1,173 @@
+"use client";
+
+import { useUIStore, ToolType } from "@/lib/store/uiStore";
+import {
+  MousePointer2, Hand, Orbit, Square, Diamond, Circle,
+  MoveRight, Minus, Pencil, Eraser, Type, Image as ImageIcon,
+  Sparkles, MoreHorizontal
+} from "lucide-react";
+import { useEffect } from "react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+
+const toolGroups = [
+  [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
+  [
+    { id: "hand", icon: Hand, hotkey: "H", label: "Hand" },
+    { id: "laser", icon: Orbit, hotkey: "K", label: "Laser Pointer" } // Closest to laser
+  ],
+  [
+    { id: "rectangle", icon: Square, hotkey: "R", label: "Rectangle" },
+    { id: "diamond", icon: Diamond, hotkey: "D", label: "Diamond" },
+    { id: "ellipse", icon: Circle, hotkey: "O", label: "Ellipse" }
+  ],
+  [
+    { id: "arrow", icon: MoveRight, hotkey: "A", label: "Arrow" },
+    { id: "line", icon: Minus, hotkey: "L", label: "Line" },
+    { id: "pencil", icon: Pencil, hotkey: "P", label: "Pencil" },
+    { id: "eraser", icon: Eraser, hotkey: "E", label: "Eraser" }
+  ],
+  [
+    { id: "text", icon: Type, hotkey: "T", label: "Text" },
+    { id: "image", icon: ImageIcon, hotkey: "I", label: "Image" }
+  ]
+] as const;
+
+export function TopToolbar() {
+  const activeTool = useUIStore((s) => s.activeTool);
+  const setActiveTool = useUIStore((s) => s.setActiveTool);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore if typing in input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      const key = e.key.toUpperCase();
+      for (const group of toolGroups) {
+        for (const tool of group) {
+          if (tool.hotkey === key) {
+            setActiveTool(tool.id as ToolType);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [setActiveTool]);
+
+  return (
+    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2">
+      <div className="flex items-center bg-surface border border-border shadow-md rounded-xl p-1 gap-1">
+        <TooltipProvider delayDuration={200}>
+          {toolGroups.map((group, gIdx) => (
+            <div key={gIdx} className="flex items-center gap-1">
+              {group.map((tool) => {
+                const Icon = tool.icon;
+                const isActive = activeTool === tool.id;
+                return (
+                  <Tooltip key={tool.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        onClick={() => setActiveTool(tool.id as ToolType)}
+                        className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors relative ${
+                          isActive
+                            ? "bg-surface-active text-text-strong"
+                            : "text-text-muted hover:bg-surface-2 hover:text-text-strong"
+                        }`}
+                      >
+                        <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 2} />
+                        <span className="absolute bottom-[2px] right-[4px] text-[8px] font-semibold opacity-70">
+                          {tool.hotkey}
+                        </span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={13}>
+                      <span className="text-xs">{tool.label} &mdash; {tool.hotkey}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+              {gIdx < toolGroups.length - 1 && <div className="w-px h-6 bg-border mx-1" />}
+            </div>
+          ))}
+
+          <div className="w-px h-6 bg-border mx-1" />
+
+          {/* AI Sparkle */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button disabled className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted opacity-50 cursor-not-allowed">
+                <Sparkles className="w-5 h-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={13}>
+              <span className="text-xs">Coming soon</span>
+            </TooltipContent>
+          </Tooltip>
+
+          {/* More (...) menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-strong">
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="p-2 min-w-[200px]">
+              <DropdownMenuItem>Bring to front</DropdownMenuItem>
+              <DropdownMenuItem>Send to back</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-danger flex justify-between">
+                Delete selection <span>Del</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem>Reset view</DropdownMenuItem>
+              <DropdownMenuItem className="text-danger text-opacity-100 font-semibold focus:text-danger focus:bg-danger/10">Clear canvas...</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-danger text-opacity-100 font-semibold focus:text-danger focus:bg-danger/10">Leave room...</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+        </TooltipProvider>
+      </div>
+
+      <HintLine />
+    </div>
+  );
+}
+
+function HintLine() {
+  const activeTool = useUIStore((s) => s.activeTool);
+
+  let hint = "";
+  switch(activeTool) {
+    case "select": hint = "Click to select, drag to multiple select."; break;
+    case "rectangle":
+    case "ellipse":
+    case "diamond":
+        hint = `Click and drag to draw a ${activeTool}. Hold Shift for a perfect shape.`;
+        break;
+    case "text": hint = "Click anywhere to add text."; break;
+    case "line":
+    case "arrow":
+        hint = "Click and drag to draw. Hold Shift to snap to angles.";
+        break;
+    case "pencil": hint = "Click and drag to draw freely."; break;
+    case "eraser": hint = "Click and drag over elements to erase them."; break;
+    case "hand": hint = "Click and drag or press Space to pan the canvas."; break;
+    default: hint = "";
+  }
+
+  if (!hint) return null;
+
+  return (
+    <div className="text-[11px] font-medium text-text-muted tracking-wide">
+      {hint}
+    </div>
+  );
+}

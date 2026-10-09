@@ -1,4 +1,35 @@
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+
+# Live Board
+
+A collaborative whiteboard application built with Next.js, inspired by Excalidraw. Draw, design, and collaborate in real-time with an intuitive infinite canvas.
+
+## ✨ Features
+
+### Phase 1: Core Drawing & Interaction ✅ Completed
+- **Multiple Shape Tools**: Rectangle, Circle, Line, Arrow, Text, Sticky Notes, Connectors
+- **Inline Text Editing**: Double-click text or sticky notes to edit directly
+- **Multi-Select**: Drag to select multiple shapes with selection box
+- **Copy/Paste/Duplicate**: Full clipboard support (Ctrl+C/V/D)
+- **Arrow Tool**: Customizable arrow heads (start/end)
+- **Layer Management**: Bring to front/back, forward/backward (Ctrl+]/[)
+- **Context Menu**: Right-click for quick operations
+- **Comprehensive Keyboard Shortcuts**
+
+### Phase 2: Data Persistence & File Management ✅ Completed
+- **Auto-Save**: Automatic saving to localStorage every 5 seconds
+- **Crash Recovery**: Restore work after unexpected closure
+- **Export to PNG/SVG**: High-quality image and vector export
+- **Save/Load JSON**: Save canvas as `.liveboard` files
+- **File Menu**: Easy access to all file operations
+
+### Canvas Features
+- **Infinite Canvas**: Pan and zoom freely (10%-500%)
+- **Shape Properties**: Control position, size, rotation, colors
+- **Real-time Preview**: See shapes while drawing
+- **Smart Connectors**: Connect shapes with edge detection
+- **Transform Controls**: Visual resize and rotate handles
 
 ## Getting Started
 

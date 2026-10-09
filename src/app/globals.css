@@ -1,0 +1,155 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Canvas and grid */
+  --canvas: #faf9f6;
+  --grid: #e5e3d8;
+
+  /* Surfaces */
+  --surface: #fdfaf5;
+  --surface-2: #f2efe9;
+  --surface-active: #e8e4db;
+
+  /* Borders and text */
+  --border: #e6e2d6;
+  --border-strong: #d4cfc1;
+  --border-active: #333333;
+
+  --text: #4a4742;
+  --text-muted: #8c8983;
+  --text-strong: #2c2a26;
+
+  /* App colors */
+  --accent: #5e5954;
+  --accent-foreground: #ffffff;
+  --danger: #db4b4b;
+
+  /* shadcn/ui overrides mapped to our warm cream theme */
+  --background: var(--canvas);
+  --foreground: var(--text-strong);
+
+  --card: var(--surface);
+  --card-foreground: var(--text-strong);
+
+  --popover: var(--surface);
+  --popover-foreground: var(--text-strong);
+
+  --primary: var(--text-strong);
+  --primary-foreground: var(--surface);
+
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text-strong);
+
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+
+  --destructive: var(--danger);
+
+  --input: var(--border);
+  --ring: var(--border-active);
+
+  --radius: 1rem;
+}
+
+.dark {
+  /* Dark mode stretch goal placeholder, keep light mostly */
+  --background: #121212;
+  --foreground: #f0f0f0;
+
+  --card: #1e1e1e;
+  --card-foreground: #f0f0f0;
+
+  --popover: #1e1e1e;
+  --popover-foreground: #f0f0f0;
+
+  --primary: #f0f0f0;
+  --primary-foreground: #1e1e1e;
+
+  --secondary: #2c2c2c;
+  --secondary-foreground: #f0f0f0;
+
+  --muted: #2c2c2c;
+  --muted-foreground: #a0a0a0;
+
+  --destructive: #db4b4b;
+
+  --border: #333333;
+  --input: #333333;
+  --ring: #888888;
+
+  --surface: #1e1e1e;
+  --surface-2: #2c2c2c;
+  --surface-active: #3e3e3e;
+  --canvas: #121212;
+  --grid: #2a2a2a;
+  --text: #e0e0e0;
+  --text-muted: #a0a0a0;
+  --text-strong: #ffffff;
+  --border-strong: #444444;
+  --border-active: #aaaaaa;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-grid: var(--grid);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-active: var(--surface-active);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-strong: var(--text-strong);
+  --color-border-strong: var(--border-strong);
+  --color-border-active: var(--border-active);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body, html {
+    @apply bg-canvas text-text font-sans antialiased;
+    overflow: hidden;
+  }
+}
+
+.checkerboard {
+  background-image:
+    linear-gradient(45deg, #e5e5e5 25%, transparent 25%),
+    linear-gradient(-45deg, #e5e5e5 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e5e5e5 75%),
+    linear-gradient(-45deg, transparent 75%, #e5e5e5 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+}
