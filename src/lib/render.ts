@@ -1,6 +1,7 @@
 import rough from "roughjs";
 import type { Options } from "roughjs/bin/core";
 import type { Context } from "konva/lib/Context";
+import { getStroke } from "perfect-freehand";
 import type { BoardElement } from "@/lib/store/elementStore";
 
 /**
@@ -56,8 +57,7 @@ function roundedRectPath(x: number, y: number, w: number, h: number, r: number):
 }
 
 /** Draw one closed shape with roughjs. No-op for line/arrow/pencil. */
-export function drawShapeRough(ctx: Context, el: BoardElement): void {
-  // rough.canvas() needs the raw HTMLCanvasElement Konva is drawing into;
+export function drawShapeRough(ctx: Context, el: BoardElement): void {  // rough.canvas() needs the raw HTMLCanvasElement Konva is drawing into;
   // ctx._context.canvas === ctx.canvas._canvas.
   const rc = rough.canvas(ctx._context.canvas);
   const opts = roughOptions(el);
@@ -93,4 +93,43 @@ export function drawShapeRough(ctx: Context, el: BoardElement): void {
     default:
       break; // line/arrow/pencil use Konva Line/Arrow nodes instead
   }
+}
+
+/**
+ * Pressure-less pencil outline via perfect-freehand.
+ * Returns a closed outline ([x,y] pairs) to be filled with the stroke color.
+ */
+export function getPencilOutline(
+  points: number[],
+  strokeWidth: number
+): number[][] {
+  // perfect-freehand wants [x, y] pairs; our points are flat [x1,y1,x2,y2,...]
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    pairs.push([points[i], points[i + 1]]);
+  }
+  return getStroke(pairs, {
+    size: strokeWidth,
+    thinning: 0.5,
+    smoothing: 0.5,
+    streamline: 0.5,
+    simulatePressure: false, // pressure-less per spec
+    last: true,
+  });
+}
+
+/** Fill a pencil outline into Konva's scene context. */
+export function drawPencil(ctx: Context, el: BoardElement): void {
+  if (!el.points || el.points.length < 4) return;
+  const outline = getPencilOutline(el.points, el.strokeWidth);
+  if (outline.length < 3) return;
+  const raw = ctx._context;
+  raw.beginPath();
+  raw.moveTo(outline[0][0], outline[0][1]);
+  for (let i = 1; i < outline.length; i++) {
+    raw.lineTo(outline[i][0], outline[i][1]);
+  }
+  raw.closePath();
+  raw.fillStyle = el.stroke;
+  raw.fill();
 }

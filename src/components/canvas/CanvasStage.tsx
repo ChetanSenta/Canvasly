@@ -6,7 +6,8 @@ import type { KonvaEventObject } from "konva/lib/Node";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { screenToWorld, zoomAroundPoint } from "@/lib/geometry";
-import { drawShapeRough } from "@/lib/render";
+import { drawShapeRough, drawPencil } from "@/lib/render";
+import { hitTestElement } from "@/lib/hitTest";
 
 const DRAWABLE_TOOLS = [
   "rectangle", "diamond", "ellipse", "line", "arrow", "pencil",
@@ -22,13 +23,15 @@ function dashFor(style: BoardElement["strokeStyle"], sw: number): number[] | und
   return undefined;
 }
 
-function ElementNode({ el }: { el: BoardElement }) {
+function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
+  const opacity = dimmed ? el.opacity * 0.3 : el.opacity;
+
   // Closed shapes render through roughjs into Konva's scene context.
   if (el.type === "rectangle" || el.type === "diamond" || el.type === "ellipse") {
     return (
       <KonvaShape
         sceneFunc={(ctx) => drawShapeRough(ctx, el)}
-        opacity={el.opacity}
+        opacity={opacity}
         listening={false}
       />
     );
@@ -47,7 +50,7 @@ function ElementNode({ el }: { el: BoardElement }) {
           strokeWidth={el.strokeWidth}
           dash={dash}
           lineCap={lineCap}
-          opacity={el.opacity}
+          opacity={opacity}
           listening={false}
         />
       );
@@ -59,7 +62,7 @@ function ElementNode({ el }: { el: BoardElement }) {
           strokeWidth={el.strokeWidth}
           dash={dash}
           lineCap={lineCap}
-          opacity={el.opacity}
+          opacity={opacity}
           pointerLength={12}
           pointerWidth={12}
           fill={el.stroke} // arrowhead fills with stroke color, not shape fill
@@ -68,14 +71,9 @@ function ElementNode({ el }: { el: BoardElement }) {
       );
     case "pencil":
       return (
-        <Line
-          points={el.points ?? []}
-          tension={0.4}
-          stroke={el.stroke}
-          strokeWidth={el.strokeWidth}
-          opacity={el.opacity}
-          lineCap="round"
-          lineJoin="round"
+        <KonvaShape
+          sceneFunc={(ctx) => drawPencil(ctx, el)}
+          opacity={opacity}
           listening={false}
         />
       );
@@ -100,6 +98,24 @@ export function CanvasStage() {
   const [isPanning, setIsPanning] = useState(false);
   const isDrawingRef = useRef(false);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
+  const isErasingRef = useRef(false);
+  const eraseSetRef = useRef<Set<string>>(new Set());
+  const [eraseSet, setEraseSet] = useState<Set<string>>(new Set());
+
+  const addErased = (ids: string[]) => {
+    if (ids.length === 0) return;
+    let changed = false;
+    const next = new Set(eraseSetRef.current);
+    for (const id of ids) {
+      if (!next.has(id)) {
+        next.add(id);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    eraseSetRef.current = next;
+    setEraseSet(next);
+  };
 
   useEffect(() => {
     const updateSize = () => {
@@ -115,11 +131,24 @@ export function CanvasStage() {
     return () => window.removeEventListener("resize", updateSize);
   }, []);
 
-  // Keyboard listeners for Spacebar panning
+  // Keyboard listeners for Spacebar panning + Esc to cancel
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === "Space" && !e.repeat) setIsSpacePressed(true);
+      if (e.key === "Escape") {
+        // Cancel in-progress draft or erase
+        if (isDrawingRef.current) {
+          isDrawingRef.current = false;
+          drawStartRef.current = null;
+          useElementStore.getState().discardDraft();
+        }
+        if (isErasingRef.current) {
+          isErasingRef.current = false;
+          eraseSetRef.current = new Set();
+          setEraseSet(new Set());
+        }
+      }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") {
@@ -167,6 +196,15 @@ export function CanvasStage() {
   const toWorld = (pos: { x: number; y: number }) =>
     screenToWorld(pos.x, pos.y, useUIStore.getState().viewport);
 
+  // Hit-test every element under a world point (used by the eraser)
+  const collectHits = (p: { x: number; y: number }): string[] => {
+    const tolerance = 8 / useUIStore.getState().viewport.zoom; // ~8px screen
+    return useElementStore
+      .getState()
+      .elements.filter((el) => hitTestElement(el, p, tolerance))
+      .map((el) => el.id);
+  };
+
   const handlePointerDown = (e: KonvaEventObject<MouseEvent>) => {
     // Pan: hand tool, spacebar, or middle click
     if (isHandMode || e.evt.button === 1 /* middle click */) {
@@ -176,8 +214,22 @@ export function CanvasStage() {
       return;
     }
 
+    if (e.evt.button !== 0) return;
+
+    // Erase: collect hits while dragging, delete on release (one undo step)
+    if (activeTool === "eraser") {
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      if (!pos) return;
+      isErasingRef.current = true;
+      const hits = collectHits(toWorld(pos));
+      eraseSetRef.current = new Set(hits);
+      setEraseSet(new Set(hits));
+      return;
+    }
+
     // Draw: left click with a drawable tool
-    if (e.evt.button === 0 && isDrawable(activeTool)) {
+    if (isDrawable(activeTool)) {
       const stage = e.target.getStage();
       const pos = stage?.getPointerPosition();
       if (!pos) return;
@@ -216,13 +268,20 @@ export function CanvasStage() {
       return;
     }
 
+    const stage = e.target.getStage();
+    const pos = stage?.getPointerPosition();
+
+    // Erase: accumulate hits (union — nothing un-erases mid-drag)
+    if (isErasingRef.current && pos) {
+      addErased(collectHits(toWorld(pos)));
+      return;
+    }
+
     if (!isDrawingRef.current) return;
     const d = useElementStore.getState().draft;
     const start = drawStartRef.current;
     if (!d || !start) return;
 
-    const stage = e.target.getStage();
-    const pos = stage?.getPointerPosition();
     if (!pos) return;
     const p = toWorld(pos);
 
@@ -251,6 +310,13 @@ export function CanvasStage() {
       setIsPanning(false);
       const stage = containerRef.current?.querySelector("canvas")?.parentElement;
       if (stage) stage.style.cursor = isHandMode ? "grab" : "crosshair";
+    }
+    if (isErasingRef.current) {
+      isErasingRef.current = false;
+      const ids = [...eraseSetRef.current];
+      eraseSetRef.current = new Set();
+      setEraseSet(new Set());
+      if (ids.length > 0) useElementStore.getState().deleteElements(ids);
     }
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
@@ -297,7 +363,7 @@ export function CanvasStage() {
       >
         <Layer>
           {elements.map((el) => (
-            <ElementNode key={el.id} el={el} />
+            <ElementNode key={el.id} el={el} dimmed={eraseSet.has(el.id)} />
           ))}
           {draft && <ElementNode key={draft.id} el={draft} />}
         </Layer>

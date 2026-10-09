@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
-import { yElements } from "@/lib/collab/doc";
+import { ydoc, yElements } from "@/lib/collab/doc";
 
 export type ElementType =
   | "rectangle"
@@ -38,6 +38,7 @@ interface ElementState {
   commitDraft: () => void;
   discardDraft: () => void;
   clear: () => void;
+  deleteElements: (ids: string[]) => void;
 }
 
 function isMeaningful(draft: BoardElement): boolean {
@@ -79,6 +80,22 @@ export const useElementStore = create<ElementState>((set) => ({
 
   clear: () => {
     if (yElements.length > 0) yElements.delete(0, yElements.length);
+  },
+
+  // Batch delete in ONE transaction — a whole eraser drag = one undo step.
+  deleteElements: (ids) => {
+    if (ids.length === 0) return;
+    const toDelete = new Set(ids);
+    ydoc.transact(() => {
+      const indices: number[] = [];
+      yElements.toArray().forEach((el, i) => {
+        if (toDelete.has(el.id)) indices.push(i);
+      });
+      // Delete back-to-front so indices stay valid.
+      for (let i = indices.length - 1; i >= 0; i--) {
+        yElements.delete(indices[i], 1);
+      }
+    }, "eraser");
   },
 }));
 
