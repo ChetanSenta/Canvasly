@@ -1,6 +1,7 @@
 "use client";
 
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
+import { useElementStore } from "@/lib/store/elementStore";
 import {
   MousePointer2, Hand, Orbit, Square, Diamond, Circle,
   MoveRight, Minus, Pencil, Eraser, Type, Image as ImageIcon,
@@ -41,11 +42,18 @@ const toolGroups = [
 export function TopToolbar() {
   const activeTool = useUIStore((s) => s.activeTool);
   const setActiveTool = useUIStore((s) => s.setActiveTool);
+  const setViewport = useUIStore((s) => s.setViewport);
+  const clearElements = useElementStore((s) => s.clear);
+
+  const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
+  const handleClearCanvas = () => clearElements();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in input
+      // Ignore if typing in input, or if a modifier combo is pressed
+      // (Ctrl+Z/A/C/V etc. must not switch tools)
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const key = e.key.toUpperCase();
       for (const group of toolGroups) {
@@ -75,6 +83,8 @@ export function TopToolbar() {
                     <TooltipTrigger asChild>
                       <button
                         onClick={() => setActiveTool(tool.id as ToolType)}
+                        aria-label={`${tool.label} (${tool.hotkey})`}
+                        aria-pressed={isActive}
                         className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors relative ${
                           isActive
                             ? "bg-surface-active text-text-strong"
@@ -102,7 +112,7 @@ export function TopToolbar() {
           {/* AI Sparkle */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button disabled className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted opacity-50 cursor-not-allowed">
+              <button disabled aria-label="AI features (coming soon)" className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted opacity-50 cursor-not-allowed">
                 <Sparkles className="w-5 h-5" />
               </button>
             </TooltipTrigger>
@@ -114,22 +124,30 @@ export function TopToolbar() {
           {/* More (...) menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-strong">
+              <button aria-label="More options" className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-strong">
                 <MoreHorizontal className="w-5 h-5" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="p-2 min-w-[200px]">
-              <DropdownMenuItem>Bring to front</DropdownMenuItem>
-              <DropdownMenuItem>Send to back</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-danger flex justify-between">
+            <DropdownMenuContent align="end" className="p-2 min-w-[220px]">
+              {/* Phase 5: layers & selection */}
+              <DropdownMenuItem disabled>Bring to front</DropdownMenuItem>
+              <DropdownMenuItem disabled>Send to back</DropdownMenuItem>
+              <DropdownMenuItem disabled className="text-danger flex justify-between">
                 Delete selection <span>Del</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>Reset view</DropdownMenuItem>
-              <DropdownMenuItem className="text-danger text-opacity-100 font-semibold focus:text-danger focus:bg-danger/10">Clear canvas...</DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleResetView}>Reset view</DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={handleClearCanvas}
+                className="text-danger font-semibold focus:text-danger focus:bg-danger/10"
+              >
+                Clear canvas…
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-danger text-opacity-100 font-semibold focus:text-danger focus:bg-danger/10">Leave room...</DropdownMenuItem>
+              {/* Phase 9: rooms */}
+              <DropdownMenuItem disabled className="text-danger font-semibold">
+                Leave room…
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -160,6 +178,8 @@ function HintLine() {
     case "pencil": hint = "Click and drag to draw freely."; break;
     case "eraser": hint = "Click and drag over elements to erase them."; break;
     case "hand": hint = "Click and drag or press Space to pan the canvas."; break;
+    case "laser": hint = "Click and drag to point. Highlights vanish when you release."; break;
+    case "image": hint = "Click to place an image, or drag & drop a file onto the canvas."; break;
     default: hint = "";
   }
 

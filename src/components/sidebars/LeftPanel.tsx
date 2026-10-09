@@ -48,6 +48,8 @@ export function LeftPanel() {
                 <button
                   key={c}
                   onClick={() => updateSettings({ stroke: c })}
+                  aria-label={`Stroke color ${c}`}
+                  aria-pressed={settings.stroke === c}
                   className={`color-swatch ${settings.stroke === c ? "active" : ""}`}
                   style={{ backgroundColor: c }}
                   title={c}
@@ -65,6 +67,8 @@ export function LeftPanel() {
                   <button
                     key={i}
                     onClick={() => updateSettings({ fill: c })}
+                    aria-label={`Fill color ${c === "transparent" ? "transparent" : c}`}
+                    aria-pressed={settings.fill === c}
                     className={`bg-swatch ${c === "transparent" ? "checkerboard" : ""} ${settings.fill === c ? "active" : ""}`}
                     style={{ backgroundColor: c !== "transparent" ? c : undefined }}
                     title={c === "transparent" ? "Transparent" : c}
@@ -83,6 +87,8 @@ export function LeftPanel() {
                   <button
                     key={w}
                     onClick={() => updateSettings({ strokeWidth: w })}
+                    aria-label={`Stroke width ${w}`}
+                    aria-pressed={settings.strokeWidth === w}
                     className={`flex-1 h-8 bg-surface-2 rounded-lg flex items-center justify-center border-2 transition-colors ${settings.strokeWidth === w ? "border-border-active bg-surface-active" : "border-transparent hover:border-border"}`}
                   >
                     <div className="bg-text-strong w-4 rounded-full" style={{ height: w }} />
@@ -95,6 +101,8 @@ export function LeftPanel() {
                   <button
                     key={s}
                     onClick={() => updateSettings({ strokeStyle: s })}
+                    aria-label={`Stroke style ${s}`}
+                    aria-pressed={settings.strokeStyle === s}
                     className={`flex-1 h-8 bg-surface-2 rounded-lg text-xs font-medium border-2 capitalize ${settings.strokeStyle === s ? "border-border-active bg-surface-active text-text-strong" : "border-transparent hover:border-border text-text-muted"}`}
                   >
                     {s}
@@ -192,6 +200,8 @@ export function LeftPanel() {
 
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={isOpen ? "Collapse tool settings" : "Expand tool settings"}
+        aria-expanded={isOpen}
         className="w-6 h-12 bg-surface border border-border rounded-r-xl flex items-center justify-center hover:bg-surface-2 shadow-md translate-y-16"
       >
         {isOpen ? (

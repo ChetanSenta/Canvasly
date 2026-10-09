@@ -15,22 +15,22 @@ export function BottomPill() {
 
   return (
     <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center bg-surface border border-border shadow-md rounded-2xl p-1 gap-1 text-text-muted">
-      <button className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
+      <button disabled aria-label="Undo (Ctrl+Z)" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
         <RotateCcw className="w-4 h-4" />
       </button>
-      <button className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
+      <button disabled aria-label="Redo (Ctrl+Shift+Z)" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
         <RotateCw className="w-4 h-4" />
       </button>
 
       <div className="w-px h-5 bg-border mx-1" />
 
-      <button onClick={handleZoomOut} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors">
+      <button onClick={handleZoomOut} aria-label="Zoom out" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors">
         <Minus className="w-4 h-4" />
       </button>
-      <button onClick={handleResetZoom} className="px-2 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 font-medium text-xs hover:text-text-strong transition-colors min-w-[3rem]">
+      <button onClick={handleResetZoom} aria-label="Reset zoom to 100%" className="px-2 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 font-medium text-xs hover:text-text-strong transition-colors min-w-[3rem]">
         {zoomPercent}%
       </button>
-      <button onClick={handleZoomIn} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors">
+      <button onClick={handleZoomIn} aria-label="Zoom in" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors">
         <Plus className="w-4 h-4" />
       </button>
     </div>
