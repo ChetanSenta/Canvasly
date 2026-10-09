@@ -5,6 +5,7 @@ import { Stage, Layer, Rect, Ellipse, Line, Arrow } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
+import { screenToWorld, zoomAroundPoint } from "@/lib/geometry";
 
 const DRAWABLE_TOOLS = [
   "rectangle", "diamond", "ellipse", "line", "arrow", "pencil",
@@ -140,38 +141,26 @@ export function CanvasStage() {
     };
   }, []);
 
-  // Wheel zoom/pan
+  // Wheel zoom/pan — read viewport from the store (not React state) so rapid
+  // trackpad events don't operate on a stale closure between renders.
   const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
     const stage = e.target.getStage();
     if (!stage) return;
 
+    const vp = useUIStore.getState().viewport;
+
     if (e.evt.ctrlKey || e.evt.metaKey) {
-      // Zoom
+      // Zoom around cursor
       const pointer = stage.getPointerPosition();
       if (!pointer) return;
-
-      const scaleBy = 1.05;
-      const oldScale = viewport.zoom;
-      const direction = e.evt.deltaY > 0 ? -1 : 1;
-      const newScale = direction > 0 ? Math.min(oldScale * scaleBy, 4) : Math.max(oldScale / scaleBy, 0.1);
-
-      const mousePointTo = {
-        x: (pointer.x - viewport.x) / oldScale,
-        y: (pointer.y - viewport.y) / oldScale,
-      };
-
-      const newPos = {
-        x: pointer.x - mousePointTo.x * newScale,
-        y: pointer.y - mousePointTo.y * newScale,
-      };
-
-      setViewport({ ...newPos, zoom: newScale });
+      const scaleBy = e.evt.deltaY > 0 ? 1 / 1.05 : 1.05;
+      setViewport(zoomAroundPoint(vp, pointer, scaleBy));
     } else {
-      // Pan
+      // Pan (trackpad two-finger scroll)
       setViewport({
-        x: viewport.x - e.evt.deltaX,
-        y: viewport.y - e.evt.deltaY,
+        x: vp.x - e.evt.deltaX,
+        y: vp.y - e.evt.deltaY,
       });
     }
   };
@@ -179,11 +168,9 @@ export function CanvasStage() {
   // Drag handlers for Hand Tool or Spacebar
   const isHandMode = activeTool === "hand" || isSpacePressed;
 
-  // Screen -> world using current viewport transform
-  const toWorld = (pos: { x: number; y: number }) => ({
-    x: (pos.x - viewport.x) / viewport.zoom,
-    y: (pos.y - viewport.y) / viewport.zoom,
-  });
+  // Screen -> world using current viewport transform (shared, tested helper)
+  const toWorld = (pos: { x: number; y: number }) =>
+    screenToWorld(pos.x, pos.y, useUIStore.getState().viewport);
 
   const handlePointerDown = (e: KonvaEventObject<MouseEvent>) => {
     // Pan: hand tool, spacebar, or middle click
@@ -224,9 +211,10 @@ export function CanvasStage() {
 
   const handlePointerMove = (e: KonvaEventObject<MouseEvent>) => {
     if (isPanning) {
+      const vp = useUIStore.getState().viewport;
       setViewport({
-        x: viewport.x + e.evt.movementX,
-        y: viewport.y + e.evt.movementY,
+        x: vp.x + e.evt.movementX,
+        y: vp.y + e.evt.movementY,
       });
       return;
     }
@@ -279,6 +267,8 @@ export function CanvasStage() {
   // The spacing of dots scales with zoom.
   const baseSpacing = 20;
   const spacing = baseSpacing * viewport.zoom;
+  // Dot radius scales with zoom too, clamped so it stays subtle
+  const dotRadius = Math.min(Math.max(viewport.zoom, 0.75), 3);
   // Compute standard background position to remain fixed on world geometry
   // Modulo spacing to prevent giant pixel shifts if coordinates grow large
   const bgPosX = viewport.x % spacing;
@@ -291,7 +281,7 @@ export function CanvasStage() {
       style={{
         cursor: isHandMode ? (isPanning ? "grabbing" : "grab") : "crosshair",
         backgroundSize: `${spacing}px ${spacing}px`,
-        backgroundImage: `radial-gradient(circle at 1px 1px, var(--color-grid) 1px, transparent 0)`,
+        backgroundImage: `radial-gradient(circle at ${dotRadius}px ${dotRadius}px, var(--color-grid) ${dotRadius}px, transparent 0)`,
         backgroundPosition: `${bgPosX}px ${bgPosY}px`,
       }}
     >

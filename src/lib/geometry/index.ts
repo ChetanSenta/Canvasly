@@ -9,6 +9,10 @@ export interface Viewport {
   zoom: number;
 }
 
+/** Zoom bounds shared by wheel, pinch, and zoom controls */
+export const MIN_ZOOM = 0.1; // 10%
+export const MAX_ZOOM = 4; // 400%
+
 /** Convert screen coordinates → world coordinates */
 export function screenToWorld(
   sx: number,
@@ -43,7 +47,7 @@ export function zoomAroundPoint(
   scaleBy: number
 ): Viewport {
   const oldZoom = viewport.zoom;
-  const newZoom = Math.min(Math.max(oldZoom * scaleBy, 0.1), 4);
+  const newZoom = Math.min(Math.max(oldZoom * scaleBy, MIN_ZOOM), MAX_ZOOM);
 
   const worldPt = screenToWorld(screenPt.x, screenPt.y, viewport);
   const newPos = {
