@@ -1,67 +1,67 @@
-
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
-
 # Live Board
 
-A collaborative whiteboard application built with Next.js, inspired by Excalidraw. Draw, design, and collaborate in real-time with an intuitive infinite canvas.
+A collaborative whiteboard inspired by Excalidraw — real-time collaboration, infinite canvas, hand-drawn style tools. Built with Next.js 16, TypeScript, Konva, roughjs, and Yjs.
 
-## ✨ Features
+## Status
 
-### Phase 1: Core Drawing & Interaction ✅ Completed
-- **Multiple Shape Tools**: Rectangle, Circle, Line, Arrow, Text, Sticky Notes, Connectors
-- **Inline Text Editing**: Double-click text or sticky notes to edit directly
-- **Multi-Select**: Drag to select multiple shapes with selection box
-- **Copy/Paste/Duplicate**: Full clipboard support (Ctrl+C/V/D)
-- **Arrow Tool**: Customizable arrow heads (start/end)
-- **Layer Management**: Bring to front/back, forward/backward (Ctrl+]/[)
-- **Context Menu**: Right-click for quick operations
-- **Comprehensive Keyboard Shortcuts**
+Rebuilt from scratch in phased milestones (see `MIGRATION_PLAN.md`). Currently: **Phase 0 complete** — clean foundation (app shell, design tokens, tooling).
 
-### Phase 2: Data Persistence & File Management ✅ Completed
-- **Auto-Save**: Automatic saving to localStorage every 5 seconds
-- **Crash Recovery**: Restore work after unexpected closure
-- **Export to PNG/SVG**: High-quality image and vector export
-- **Save/Load JSON**: Save canvas as `.liveboard` files
-- **File Menu**: Easy access to all file operations
+## Tech Stack
 
-### Canvas Features
-- **Infinite Canvas**: Pan and zoom freely (10%-500%)
-- **Shape Properties**: Control position, size, rotation, colors
-- **Real-time Preview**: See shapes while drawing
-- **Smart Connectors**: Connect shapes with edge detection
-- **Transform Controls**: Visual resize and rotate handles
+- **Next.js 16** (App Router) + **React 19** + **TypeScript** (strict)
+- **Konva / react-konva** — canvas rendering
+- **roughjs** — hand-drawn style shapes
+- **perfect-freehand** — pencil strokes
+- **Yjs + y-webrtc + y-indexeddb** — CRDT sync, WebRTC P2P, offline persistence
+- **Zustand** — ephemeral UI state (viewport, active tool, selection)
+- **Tailwind CSS v4** + **shadcn/ui** — styling & primitives
+- **Vitest** — unit tests
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Command | Description |
+|---|---|
+| `npm run dev` | Start dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript (strict, no emit) |
+| `npm test` | Vitest (single run) |
+| `npm run test:watch` | Vitest watch mode |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment Variables
 
-## Learn More
+| Variable | Description |
+|---|---|
+| `NEXT_PUBLIC_WEBRTC_SIGNALING_URLS` | Comma-separated signaling URLs; falls back to public y-webrtc servers |
+| `NEXT_PUBLIC_WEBRTC_ROOM_KEY` | Optional room password |
 
-To learn more about Next.js, take a look at the following resources:
+## Known Limitations (by design)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Ephemeral rooms**: no server-side storage. Room state lives on connected peers + local IndexedDB. If the last peer leaves without anyone else having joined, the room's content is gone unless persisted locally.
+- WebRTC requires peers to be reachable via the signaling server; strict firewalls may block direct P2P connections.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Project Structure
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/
+  app/              # Next.js routes (/, /r/[roomId])
+  components/
+    canvas/         # Konva stage & rendering
+    toolbars/       # Top toolbar, bottom pill, avatars
+    sidebars/       # Tool settings panel
+    collaboration/  # Cursors, participants (Phase 9)
+    ui/             # shadcn/ui primitives
+  lib/
+    store/          # Zustand stores
+    geometry/       # Pure math helpers (tested)
+    collab/         # Yjs providers & awareness (Phase 9)
+    export/         # PNG/SVG/JSON export (Phase 8)
+cloudflare/         # Signaling Worker + Durable Object (Phase 10)
+```

@@ -1,7 +1,5 @@
 "use client";
 
-import { Share2 } from "lucide-react";
-
 export function TopRightAvatars() {
   return (
     <div className="absolute top-4 right-4 z-50 flex items-center gap-3">

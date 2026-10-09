@@ -153,3 +153,35 @@
   background-size: 8px 8px;
   background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
 }
+
+/* Color swatches in the tool settings panel */
+.color-swatch,
+.bg-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+.color-swatch:hover,
+.bg-swatch:hover {
+  transform: scale(1.12);
+  border-color: var(--border-strong);
+}
+.color-swatch.active,
+.bg-swatch.active {
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--border-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .color-swatch,
+  .bg-swatch {
+    transition: none;
+  }
+  .color-swatch:hover,
+  .bg-swatch:hover {
+    transform: none;
+  }
+}

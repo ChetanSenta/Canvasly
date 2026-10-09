@@ -24,7 +24,6 @@ export function LeftPanel() {
   const updateSettings = useUIStore((s) => s.updateToolSettings);
 
   const isText = activeTool === "text";
-  const isImage = activeTool === "image";
   const isSelect = activeTool === "select";
 
   // Hide entirely if hand or laser or eraser
@@ -131,14 +130,14 @@ export function LeftPanel() {
             <section className="space-y-3">
               <label className="text-xs font-semibold text-text-strong tracking-wide uppercase">Sloppiness</label>
               <div className="flex gap-2">
-                {[
+                {([
                   { val: 0, label: "Smooth" },
                   { val: 1, label: "Natural" },
                   { val: 2, label: "Rough" }
-                ].map(s => (
+                ] as const).map(s => (
                   <button
                     key={s.val}
-                    onClick={() => updateSettings({ sloppiness: s.val as any })}
+                    onClick={() => updateSettings({ sloppiness: s.val })}
                     className={`flex-1 py-1.5 bg-surface-2 rounded-lg text-[11px] font-medium border-2 ${settings.sloppiness === s.val ? "border-border-active text-text-strong" : "border-transparent text-text-muted"}`}
                   >
                     {s.label}

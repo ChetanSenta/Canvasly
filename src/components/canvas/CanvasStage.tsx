@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Stage, Layer, Rect } from "react-konva";
+import { Stage, Layer } from "react-konva";
+import type { KonvaEventObject } from "konva/lib/Node";
 import { useUIStore } from "@/lib/store/uiStore";
 
 export function CanvasStage() {
@@ -51,7 +52,7 @@ export function CanvasStage() {
   }, []);
 
   // Wheel zoom/pan
-  const handleWheel = (e: any) => {
+  const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
     const stage = e.target.getStage();
     if (!stage) return;
@@ -89,15 +90,15 @@ export function CanvasStage() {
   // Drag handlers for Hand Tool or Spacebar
   const isHandMode = activeTool === "hand" || isSpacePressed;
 
-  const handlePointerDown = (e: any) => {
+  const handlePointerDown = (e: KonvaEventObject<MouseEvent>) => {
     if (isHandMode || e.evt.button === 1 /* middle click */) {
       setIsPanning(true);
       const stage = e.target.getStage();
-      stage.container().style.cursor = "grabbing";
+      if (stage) stage.container().style.cursor = "grabbing";
     }
   };
 
-  const handlePointerMove = (e: any) => {
+  const handlePointerMove = (e: KonvaEventObject<MouseEvent>) => {
     if (!isPanning) return;
     setViewport({
       x: viewport.x + e.evt.movementX,
@@ -105,11 +106,11 @@ export function CanvasStage() {
     });
   };
 
-  const handlePointerUp = (e: any) => {
+  const handlePointerUp = () => {
     if (isPanning) {
       setIsPanning(false);
-      const stage = e.target.getStage();
-      stage.container().style.cursor = isHandMode ? "grab" : "crosshair";
+      const stage = containerRef.current?.querySelector("canvas")?.parentElement;
+      if (stage) stage.style.cursor = isHandMode ? "grab" : "crosshair";
     }
   };
 
