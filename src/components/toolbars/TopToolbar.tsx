@@ -7,7 +7,7 @@ import {
   MoveRight, Minus, Pencil, Eraser, Type, Image as ImageIcon,
   Sparkles, MoreHorizontal
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { deleteSelection, layerAction } from "@/lib/actions";
+import { ExportDialog } from "./ExportDialog";
 
 const toolGroups = [
   [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
@@ -46,6 +47,7 @@ export function TopToolbar() {
   const setViewport = useUIStore((s) => s.setViewport);
   const clearElements = useElementStore((s) => s.clear);
   const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
   const handleClearCanvas = () => clearElements();
@@ -154,6 +156,10 @@ export function TopToolbar() {
                 Clear canvas…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setExportOpen(true)}>
+                Export &amp; import…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               {/* Phase 9: rooms */}
               <DropdownMenuItem disabled className="text-danger font-semibold">
                 Leave room…
@@ -165,6 +171,7 @@ export function TopToolbar() {
       </div>
 
       <HintLine />
+      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
     </div>
   );
 }

@@ -1,0 +1,103 @@
+import { describe, it, expect } from "vitest";
+import { serializeBoard, parseBoardFile } from "./boardFile";
+import type { BoardElement } from "@/lib/store/elementStore";
+
+function el(partial: Partial<BoardElement> = {}): BoardElement {
+  return {
+    id: "abc123",
+    type: "rectangle",
+    x: 1,
+    y: 2,
+    width: 100,
+    height: 50,
+    points: null,
+    stroke: "#ef4444",
+    strokeWidth: 4,
+    strokeStyle: "dashed",
+    fill: "#fef08a",
+    opacity: 0.5,
+    sloppiness: 2,
+    edges: "straight",
+    rotation: 45,
+    ...partial,
+  };
+}
+
+describe("serializeBoard → parseBoardFile roundtrip", () => {
+  it("keeps every field of every element type", () => {
+    const els = [
+      el(),
+      el({ id: "t1", type: "text", text: "hello\nworld", fontSize: 32, fontFamily: "Inter" }),
+      el({ id: "l1", type: "arrow", points: [0, 0, 10, 20] }),
+      el({ id: "p1", type: "pencil", points: [1, 2, 3, 4, 5, 6] }),
+    ];
+    const parsed = parseBoardFile(serializeBoard(els));
+    expect(parsed).toEqual(els);
+  });
+});
+
+describe("parseBoardFile validation", () => {
+  it("rejects non-JSON", () => {
+    expect(() => parseBoardFile("{nope")).toThrow("Invalid JSON file");
+  });
+
+  it("rejects JSON that isn't a live-board file", () => {
+    expect(() => parseBoardFile('{"type":"other","elements":[]}')).toThrow(
+      "Not a live-board export file"
+    );
+    expect(() => parseBoardFile('"just a string"')).toThrow();
+    expect(() => parseBoardFile('{"type":"live-board","elements":{}}')).toThrow();
+  });
+
+  it("sanitizes hostile or corrupted fields", () => {
+    const parsed = parseBoardFile(
+      JSON.stringify({
+        version: 1,
+        type: "live-board",
+        elements: [
+          {
+            type: "rectangle",
+            x: "NaN?",
+            y: 10,
+            width: -50,
+            opacity: 9,
+            strokeStyle: "wavy",
+            edges: "zigzag",
+            sloppiness: 7,
+            strokeWidth: 0,
+            points: [1, "two"],
+            rotation: "spin",
+          },
+          { type: "wormhole" }, // dropped
+          "not an element", // dropped
+        ],
+      })
+    );
+    expect(parsed).toHaveLength(1);
+    const p = parsed[0];
+    expect(p.id).toBeTruthy(); // generated
+    expect(p.x).toBe(0); // coerced to default
+    expect(p.width).toBe(1); // clamped min
+    expect(p.opacity).toBe(1); // clamped to [0,1]
+    expect(p.strokeStyle).toBe("solid");
+    expect(p.edges).toBe("straight");
+    expect(p.sloppiness).toBe(1);
+    expect(p.strokeWidth).toBe(0.5);
+    expect(p.points).toBeNull(); // invalid points dropped
+    expect(p.rotation).toBe(0);
+  });
+
+  it("adds text defaults to text elements", () => {
+    const parsed = parseBoardFile(
+      JSON.stringify({
+        version: 1,
+        type: "live-board",
+        elements: [{ type: "text" }],
+      })
+    );
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].text).toBe("");
+    expect(parsed[0].fontSize).toBe(20);
+    expect(parsed[0].fontFamily).toBe("Inter");
+  });
+});

@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { ydoc, yElements } from "@/lib/collab/doc";
+import { undoManager } from "@/lib/collab/undo";
+import { useUIStore } from "@/lib/store/uiStore";
 
 export type ElementType =
   | "rectangle"
@@ -89,8 +91,9 @@ export const useElementStore = create<ElementState>((set) => ({
       set({ draft: null });
       return null;
     }
-    // Single transaction — later, Y.UndoManager will capture exactly this.
-    yElements.push([draft]);
+    // Single transaction — the UndoManager captures exactly this as one step.
+    ydoc.transact(() => yElements.push([draft]), "commit");
+    undoManager.stopCapturing(); // next shape starts a new undo step
     set({ draft: null });
     return draft.id;
   },
@@ -98,7 +101,10 @@ export const useElementStore = create<ElementState>((set) => ({
   discardDraft: () => set({ draft: null }),
 
   clear: () => {
-    if (yElements.length > 0) yElements.delete(0, yElements.length);
+    if (yElements.length > 0) {
+      ydoc.transact(() => yElements.delete(0, yElements.length), "delete");
+      undoManager.stopCapturing(); // clear is its own undo step
+    }
   },
 
   // Batch delete in ONE transaction — a whole eraser drag = one undo step.
@@ -115,6 +121,7 @@ export const useElementStore = create<ElementState>((set) => ({
         yElements.delete(indices[i], 1);
       }
     }, "delete");
+    undoManager.stopCapturing(); // whole eraser drag = one undo step
   },
 
   // Batch patch in ONE transaction (Yjs items are immutable: replace in place).
@@ -181,13 +188,22 @@ export const useElementStore = create<ElementState>((set) => ({
   addElements: (els) => {
     if (els.length === 0) return [];
     const withIds = els.map((el) => ({ ...el, id: nanoid(10) }));
-    yElements.push(withIds);
+    ydoc.transact(() => yElements.push(withIds), "commit");
+    undoManager.stopCapturing(); // paste/duplicate = one undo step
     return withIds.map((el) => el.id);
   },
 }));
 
 // Keep the Zustand mirror in sync with the Y.Doc. This also fires for remote
-// changes (y-webrtc) and persistence loads (y-indexeddb) added in later phases.
+// changes (y-webrtc) and persistence loads (y-indexeddb).
 yElements.observe(() => {
-  useElementStore.setState({ elements: yElements.toArray() });
+  const next = yElements.toArray();
+  useElementStore.setState({ elements: next });
+  // Prune the selection when elements disappear (delete/undo/remote edit).
+  const ui = useUIStore.getState();
+  if (ui.selectedIds.length > 0) {
+    const alive = new Set(next.map((el) => el.id));
+    const filtered = ui.selectedIds.filter((id) => alive.has(id));
+    if (filtered.length !== ui.selectedIds.length) ui.setSelectedIds(filtered);
+  }
 });

@@ -15,6 +15,11 @@ import { useSelectionKeyboard } from "@/hooks/useSelectionKeyboard";
 import { SelectionLayer } from "./SelectionLayer";
 import { ContextMenu } from "./ContextMenu";
 import { TextEditor } from "./TextEditor";
+import type Konva from "konva";
+import { registerStage } from "@/lib/export/export";
+import { initPersistence } from "@/lib/collab/persistence";
+import { undoManager } from "@/lib/collab/undo";
+import { useUndoKeyboard } from "@/hooks/useUndoKeyboard";
 
 const DRAWABLE_TOOLS = [
   "rectangle", "diamond", "ellipse", "line", "arrow", "pencil",
@@ -160,7 +165,16 @@ export function CanvasStage() {
 
   const select = useSelectInteraction();
   useSelectionKeyboard();
+  useUndoKeyboard();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  const stageRef = useRef<Konva.Stage>(null);
+  useEffect(() => {
+    // Export needs the stage; persistence loads the board from IndexedDB.
+    registerStage(stageRef.current);
+    initPersistence();
+    return () => registerStage(null);
+  }, []);
 
   // ---- Text editing (Phase 7) ----
   // editingTextId points at either an in-progress draft or an existing text
@@ -542,6 +556,8 @@ export function CanvasStage() {
     }
     if (activeTool === "select") {
       select.onPointerUp(e);
+      // Close the capture window so the next drag is a separate undo step.
+      undoManager.stopCapturing();
       return;
     }
     if (isErasingRef.current) {
@@ -583,6 +599,7 @@ export function CanvasStage() {
       }}
     >
       <Stage
+        ref={stageRef}
         width={dimensions.width}
         height={dimensions.height}
         onWheel={handleWheel}

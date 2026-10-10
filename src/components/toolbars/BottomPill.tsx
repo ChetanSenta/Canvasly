@@ -2,11 +2,13 @@
 
 import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useUndoStore, undo, redo } from "@/lib/collab/undo";
 import { MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
 
 export function BottomPill() {
   const viewport = useUIStore((s) => s.viewport);
   const setViewport = useUIStore((s) => s.setViewport);
+  const { canUndo, canRedo } = useUndoStore();
 
   const zoomPercent = Math.round(viewport.zoom * 100);
 
@@ -14,12 +16,26 @@ export function BottomPill() {
   const handleZoomIn = () => setViewport({ zoom: Math.min(viewport.zoom * 1.1, MAX_ZOOM) });
   const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
 
+  const historyBtn =
+    "w-8 h-8 rounded-xl flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+  const historyBtnEnabled = "hover:bg-surface-2 hover:text-text-strong";
+
   return (
     <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center bg-surface border border-border shadow-md rounded-2xl p-1 gap-1 text-text-muted">
-      <button disabled aria-label="Undo (Ctrl+Z)" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
+      <button
+        onClick={undo}
+        disabled={!canUndo}
+        aria-label="Undo (Ctrl+Z)"
+        className={`${historyBtn} ${canUndo ? historyBtnEnabled : ""}`}
+      >
         <RotateCcw className="w-4 h-4" />
       </button>
-      <button disabled aria-label="Redo (Ctrl+Shift+Z)" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-surface-2 hover:text-text-strong transition-colors cursor-not-allowed opacity-50">
+      <button
+        onClick={redo}
+        disabled={!canRedo}
+        aria-label="Redo (Ctrl+Shift+Z)"
+        className={`${historyBtn} ${canRedo ? historyBtnEnabled : ""}`}
+      >
         <RotateCw className="w-4 h-4" />
       </button>
 

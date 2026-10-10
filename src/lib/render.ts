@@ -19,7 +19,7 @@ function seedFromId(id: string): number {
   return Math.abs(h) || 1;
 }
 
-function roughOptions(el: BoardElement): Options {
+export function roughOptions(el: BoardElement): Options {
   return {
     stroke: el.stroke,
     strokeWidth: el.strokeWidth,
@@ -40,7 +40,7 @@ function roughOptions(el: BoardElement): Options {
   };
 }
 
-function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
+export function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
   const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
   return [
     `M ${x + rr} ${y}`,
