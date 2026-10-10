@@ -57,7 +57,8 @@ function roundedRectPath(x: number, y: number, w: number, h: number, r: number):
 }
 
 /** Draw one closed shape with roughjs. No-op for line/arrow/pencil. */
-export function drawShapeRough(ctx: Context, el: BoardElement): void {  // rough.canvas() needs the raw HTMLCanvasElement Konva is drawing into;
+export function drawShapeRough(ctx: Context, el: BoardElement): void {
+  // rough.canvas() needs the raw HTMLCanvasElement Konva is drawing into;
   // ctx._context.canvas === ctx.canvas._canvas.
   const rc = rough.canvas(ctx._context.canvas);
   const opts = roughOptions(el);
@@ -132,4 +133,38 @@ export function drawPencil(ctx: Context, el: BoardElement): void {
   raw.closePath();
   raw.fillStyle = el.stroke;
   raw.fill();
+}
+
+/** Line-height multiplier shared by Konva Text, the textarea editor, and measurement. */
+export const TEXT_LINE_HEIGHT = 1.25;
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Measure a text element's bbox in world units (client-only — needs a 2d
+ * context). Multi-line text is measured per line; height uses the same
+ * line-height as Konva Text so the textarea overlay aligns pixel-for-pixel.
+ */
+export function measureText(
+  text: string,
+  fontSize: number,
+  fontFamily: string
+): { width: number; height: number } {
+  const lines = (text || "").split("\n");
+  if (typeof document === "undefined") {
+    return { width: 0, height: lines.length * fontSize * TEXT_LINE_HEIGHT };
+  }
+  if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) {
+    return { width: 0, height: lines.length * fontSize * TEXT_LINE_HEIGHT };
+  }
+  measureCtx.font = `${fontSize}px ${fontFamily}`;
+  let width = 0;
+  for (const line of lines) {
+    width = Math.max(width, measureCtx.measureText(line).width);
+  }
+  return {
+    width: Math.ceil(width),
+    height: Math.ceil(lines.length * fontSize * TEXT_LINE_HEIGHT),
+  };
 }

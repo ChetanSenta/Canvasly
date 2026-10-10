@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Stage, Layer, Shape as KonvaShape, Line, Arrow } from "react-konva";
+import { Stage, Layer, Shape as KonvaShape, Line, Arrow, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { screenToWorld, zoomAroundPoint } from "@/lib/geometry";
 import { elementCenter, unionBounds } from "@/lib/selection";
-import { drawShapeRough, drawPencil } from "@/lib/render";
+import { drawShapeRough, drawPencil, measureText, TEXT_LINE_HEIGHT } from "@/lib/render";
 import { hitTestElement } from "@/lib/hitTest";
 import { useSelectInteraction } from "@/hooks/useSelectInteraction";
 import { useSelectionKeyboard } from "@/hooks/useSelectionKeyboard";
 import { SelectionLayer } from "./SelectionLayer";
 import { ContextMenu } from "./ContextMenu";
+import { TextEditor } from "./TextEditor";
 
 const DRAWABLE_TOOLS = [
   "rectangle", "diamond", "ellipse", "line", "arrow", "pencil",
@@ -117,6 +118,21 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
         />
       );
     }
+    case "text":
+      return (
+        <Text
+          x={el.x}
+          y={el.y}
+          text={el.text ?? ""}
+          fontSize={el.fontSize ?? 20}
+          fontFamily={el.fontFamily ?? "Inter"}
+          fill={el.stroke} // text color comes from the stroke swatch
+          lineHeight={TEXT_LINE_HEIGHT}
+          opacity={opacity}
+          listening={false}
+          {...rotProps}
+        />
+      );
   }
 }
 
@@ -146,6 +162,68 @@ export function CanvasStage() {
   useSelectionKeyboard();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
+  // ---- Text editing (Phase 7) ----
+  // editingTextId points at either an in-progress draft or an existing text
+  // element. The ref mirrors state so commit is idempotent even when blur and
+  // pointerdown race (both can fire for one click-away).
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const editingTextIdRef = useRef<string | null>(null);
+
+  const beginTextEdit = (id: string) => {
+    editingTextIdRef.current = id;
+    setEditingTextId(id);
+  };
+
+  /**
+   * Finish the current text edit. Returns true when a NEW text was placed
+   * (the tool switched to select) — the caller should treat the click that
+   * triggered this as consumed.
+   */
+  const commitTextEdit = (): boolean => {
+    const id = editingTextIdRef.current;
+    if (!id) return false;
+    editingTextIdRef.current = null;
+    setEditingTextId(null);
+
+    const store = useElementStore.getState();
+    if (store.draft?.id === id) {
+      const newId = store.commitDraft(); // null when the text was empty
+      if (newId) {
+        // Placing text ends in select mode with the new element selected.
+        useUIStore.getState().setActiveTool("select");
+        useUIStore.getState().setSelectedIds([newId]);
+        return true;
+      }
+      return false; // empty draft discarded — keep the text tool active
+    }
+    // Editing an existing element: drop it if the text was emptied.
+    const el = store.elements.find((e) => e.id === id);
+    if (el && !(el.text ?? "").trim()) {
+      store.deleteElements([id]);
+      useUIStore.getState().setSelectedIds(
+        useUIStore.getState().selectedIds.filter((s) => s !== id)
+      );
+    }
+    return false;
+  };
+
+  /** Live text updates while editing (draft or committed element). */
+  const handleTextEditChange = (text: string) => {
+    const id = editingTextIdRef.current;
+    if (!id) return;
+    const store = useElementStore.getState();
+    if (store.draft?.id === id) {
+      const d = store.draft;
+      const m = measureText(text, d.fontSize ?? 20, d.fontFamily ?? "Inter");
+      updateDraft({ text, width: m.width, height: m.height });
+    } else {
+      const el = store.elements.find((e) => e.id === id);
+      if (!el) return;
+      const m = measureText(text, el.fontSize ?? 20, el.fontFamily ?? "Inter");
+      store.updateElements([{ id, patch: { text, width: m.width, height: m.height } }]);
+    }
+  };
+
   // Right-click: select the element under the cursor (if any) and open the
   // context menu — same actions as the toolbar More menu.
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -172,6 +250,13 @@ export function CanvasStage() {
   const selectedEls = elements.filter((el) => select.selectedIds.includes(el.id));
   const selectionBounds =
     selectedEls.length > 0 ? unionBounds(selectedEls) : null;
+
+  // The text element (draft or committed) currently open in the textarea
+  const editingEl = editingTextId
+    ? draft?.id === editingTextId
+      ? draft
+      : elements.find((el) => el.id === editingTextId) ?? null
+    : null;
 
   const addErased = (ids: string[]) => {
     if (ids.length === 0) return;
@@ -287,6 +372,10 @@ export function CanvasStage() {
 
     if (e.evt.button !== 0) return;
 
+    // Finish any in-progress text edit before handling a new pointer-down.
+    // A newly placed text consumes this click (tool already switched to select).
+    if (commitTextEdit()) return;
+
     // Select tool: click/shift-click, marquee, move, resize, rotate
     if (activeTool === "select") {
       select.onPointerDown(e);
@@ -302,6 +391,45 @@ export function CanvasStage() {
       const hits = collectHits(toWorld(pos));
       eraseSetRef.current = new Set(hits);
       setEraseSet(new Set(hits));
+      return;
+    }
+
+    // Text tool: click existing text to edit it, otherwise place a new box
+    if (activeTool === "text") {
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      if (!pos) return;
+      const p = toWorld(pos);
+      const tol = 4 / useUIStore.getState().viewport.zoom;
+      const els = useElementStore.getState().elements;
+      for (let i = els.length - 1; i >= 0; i--) {
+        if (els[i].type === "text" && hitTestElement(els[i], p, tol)) {
+          beginTextEdit(els[i].id);
+          return;
+        }
+      }
+      const s = toolSettings;
+      startDraft({
+        type: "text",
+        x: p.x,
+        y: p.y,
+        width: 0,
+        height: 0,
+        points: null,
+        stroke: s.stroke,
+        strokeWidth: s.strokeWidth,
+        strokeStyle: s.strokeStyle,
+        fill: s.fill,
+        opacity: s.opacity,
+        sloppiness: s.sloppiness,
+        edges: s.edges,
+        rotation: 0,
+        text: "",
+        fontSize: s.fontSize,
+        fontFamily: s.fontFamily,
+      });
+      const newDraft = useElementStore.getState().draft;
+      if (newDraft) beginTextEdit(newDraft.id);
       return;
     }
 
@@ -332,6 +460,23 @@ export function CanvasStage() {
         startDraft({ type: activeTool, x: 0, y: 0, width: 0, height: 0, points: [p.x, p.y, p.x, p.y], ...base });
       } else {
         startDraft({ type: activeTool, x: p.x, y: p.y, width: 0, height: 0, points: null, ...base });
+      }
+    }
+  };
+
+  // Double-click a text element (select tool) → edit it in place.
+  const handleDblClick = (e: KonvaEventObject<MouseEvent>) => {
+    if (activeTool !== "select") return;
+    const pos = e.target.getStage()?.getPointerPosition();
+    if (!pos) return;
+    const p = toWorld(pos);
+    const tol = 4 / useUIStore.getState().viewport.zoom;
+    const els = useElementStore.getState().elements;
+    for (let i = els.length - 1; i >= 0; i--) {
+      if (els[i].type === "text" && hitTestElement(els[i], p, tol)) {
+        useUIStore.getState().setSelectedIds([els[i].id]);
+        beginTextEdit(els[i].id);
+        return;
       }
     }
   };
@@ -445,16 +590,21 @@ export function CanvasStage() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onDblClick={handleDblClick}
         x={viewport.x}
         y={viewport.y}
         scaleX={viewport.zoom}
         scaleY={viewport.zoom}
       >
         <Layer>
-          {elements.map((el) => (
-            <ElementNode key={el.id} el={el} dimmed={eraseSet.has(el.id)} />
-          ))}
-          {draft && <ElementNode key={draft.id} el={draft} />}
+          {elements.map((el) =>
+            el.id === editingTextId ? null : (
+              <ElementNode key={el.id} el={el} dimmed={eraseSet.has(el.id)} />
+            )
+          )}
+          {draft && draft.id !== editingTextId && (
+            <ElementNode key={draft.id} el={draft} />
+          )}
         </Layer>
 
         {/* Helper layer for selection UI (bbox, handles, marquee) */}
@@ -466,6 +616,21 @@ export function CanvasStage() {
           />
         </Layer>
       </Stage>
+      {editingEl && (
+        <TextEditor
+          key={editingTextId}
+          text={editingEl.text ?? ""}
+          world={{ x: editingEl.x, y: editingEl.y }}
+          width={editingEl.width}
+          height={editingEl.height}
+          fontSize={editingEl.fontSize ?? toolSettings.fontSize}
+          fontFamily={editingEl.fontFamily ?? toolSettings.fontFamily}
+          color={editingEl.stroke}
+          viewport={viewport}
+          onChange={handleTextEditChange}
+          onCommit={commitTextEdit}
+        />
+      )}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

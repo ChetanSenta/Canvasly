@@ -159,6 +159,13 @@ describe("element patches", () => {
     expect(p).toEqual({ x: 0, y: 0, width: 200, height: 200 });
   });
 
+  it("scalePatch scales a text element's font size", () => {
+    const text = rect({ type: "text", text: "hi", fontSize: 20, width: 30, height: 25 });
+    const p = scalePatch(text, { x: 0, y: 0 }, 2, 2);
+    expect(p.fontSize).toBe(40);
+    expect(p.width).toBe(60);
+  });
+
   it("rotatePatch spins a shape in place when pivot = center", () => {
     const el = rect({ x: 0, y: 0, width: 100, height: 50, rotation: 0 });
     const p = rotatePatch(el, { x: 50, y: 25 }, 30);

@@ -10,7 +10,15 @@ import { Slider } from "@/components/ui/slider";
 type StylePatch = Partial<
   Pick<
     BoardElement,
-    "stroke" | "fill" | "strokeWidth" | "strokeStyle" | "edges" | "sloppiness" | "opacity"
+    | "stroke"
+    | "fill"
+    | "strokeWidth"
+    | "strokeStyle"
+    | "edges"
+    | "sloppiness"
+    | "opacity"
+    | "fontSize"
+    | "fontFamily"
   >
 >;
 
@@ -44,6 +52,13 @@ export function LeftPanel() {
     ? elements.filter((el) => selectedIds.includes(el.id))
     : [];
   const first = selectedEls[0];
+
+  // Font controls show for the text tool AND when a text element is selected
+  const showFonts = isText || (editingSelection && first?.type === "text");
+  const fontEff =
+    editingSelection && first?.type === "text"
+      ? { fontSize: first.fontSize ?? 20, fontFamily: first.fontFamily ?? "Inter" }
+      : settings;
 
   // Effective values: first selected element's style (mixed → aria-pressed off)
   const eff = editingSelection && first
@@ -235,13 +250,13 @@ export function LeftPanel() {
           </section>
 
           {/* Text Settings */}
-          {isText && (
+          {showFonts && (
             <section className="space-y-4">
               <label className="text-xs font-semibold text-text-strong tracking-wide uppercase block">Font</label>
               <select
                 className="w-full bg-surface-2 border border-border text-sm p-2 rounded-lg outline-none focus:ring-2 focus:ring-border-active"
-                value={settings.fontFamily}
-                onChange={e => updateSettings({ fontFamily: e.target.value })}
+                value={fontEff.fontFamily}
+                onChange={e => setStyle({ fontFamily: e.target.value })}
               >
                 <option value="Inter">Inter (Sans)</option>
                 <option value="Courier New">Courier (Mono)</option>
@@ -251,11 +266,11 @@ export function LeftPanel() {
               <div>
                 <div className="flex justify-between items-center mb-2">
                   <label className="text-[11px] text-text-muted uppercase">Size</label>
-                  <span className="text-xs text-text-strong">{settings.fontSize}px</span>
+                  <span className="text-xs text-text-strong">{fontEff.fontSize}px</span>
                 </div>
                 <Slider
-                  value={[settings.fontSize]}
-                  onValueChange={([val]) => updateSettings({ fontSize: val })}
+                  value={[fontEff.fontSize]}
+                  onValueChange={([val]) => setStyle({ fontSize: val })}
                   max={72} min={10} step={1}
                 />
               </div>

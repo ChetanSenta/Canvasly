@@ -190,12 +190,17 @@ export function scalePatch(
     return { points: pts };
   }
   const top = scalePoint({ x: el.x, y: el.y }, anchor, sx, sy);
-  return {
+  const patch: Partial<BoardElement> = {
     x: top.x,
     y: top.y,
     width: Math.max(el.width * sx, 1),
     height: Math.max(el.height * sy, 1),
   };
+  // Resizing a text element scales its font (matches Excalidraw).
+  if (el.type === "text") {
+    patch.fontSize = Math.max(6, Math.round((el.fontSize ?? 20) * sy));
+  }
+  return patch;
 }
 
 /**

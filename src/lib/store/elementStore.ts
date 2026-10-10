@@ -8,7 +8,8 @@ export type ElementType =
   | "ellipse"
   | "line"
   | "arrow"
-  | "pencil";
+  | "pencil"
+  | "text";
 
 export interface BoardElement {
   id: string;
@@ -30,6 +31,10 @@ export interface BoardElement {
   edges: "straight" | "rounded";
   // Rotation in degrees around the element's local-rect center.
   rotation: number;
+  // Text elements only (width/height = measured text bbox):
+  text?: string;
+  fontSize?: number;
+  fontFamily?: string;
 }
 
 interface ElementState {
@@ -37,7 +42,8 @@ interface ElementState {
   draft: BoardElement | null;
   startDraft: (el: Omit<BoardElement, "id">) => void;
   updateDraft: (patch: Partial<Omit<BoardElement, "id">>) => void;
-  commitDraft: () => void;
+  /** Commits the draft; returns its id, or null if it was not meaningful. */
+  commitDraft: () => string | null;
   discardDraft: () => void;
   clear: () => void;
   deleteElements: (ids: string[]) => void;
@@ -50,6 +56,10 @@ interface ElementState {
 }
 
 function isMeaningful(draft: BoardElement): boolean {
+  if (draft.type === "text") {
+    // Text is meaningful once it has non-whitespace content.
+    return (draft.text ?? "").trim().length > 0;
+  }
   if (draft.points) {
     // Lines/arrows: endpoints must differ. Pencil: more than a tap.
     if (draft.type === "pencil") return draft.points.length >= 4;
@@ -73,15 +83,16 @@ export const useElementStore = create<ElementState>((set) => ({
   updateDraft: (patch) =>
     set((s) => (s.draft ? { draft: { ...s.draft, ...patch } } : {})),
 
-  commitDraft: () => {
+  commitDraft: (): string | null => {
     const draft = useElementStore.getState().draft;
     if (!draft || !isMeaningful(draft)) {
       set({ draft: null });
-      return;
+      return null;
     }
     // Single transaction — later, Y.UndoManager will capture exactly this.
     yElements.push([draft]);
     set({ draft: null });
+    return draft.id;
   },
 
   discardDraft: () => set({ draft: null }),
