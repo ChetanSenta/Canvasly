@@ -1,0 +1,11 @@
+name = "live-board-signaling"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+# Single global Signaling Durable Object relays all y-webrtc signaling.
+[durable_objects]
+bindings = [{ name = "SIGNALING", class_name = "Signaling" }]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["Signaling"]

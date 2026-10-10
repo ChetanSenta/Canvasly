@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { WebrtcProvider } from "y-webrtc";
+import { WebrtcProvider, type ProviderOptions } from "y-webrtc";
 import { replaceDoc, ydoc } from "./doc";
 import { resetUndoManager } from "./undo";
 import { setPersistenceRoom } from "./persistence";
@@ -41,6 +41,25 @@ const onStatus = ({ connected }: { connected: boolean }): void => {
   useRoomStore.getState().setStatus(connected ? "live" : "offline");
 };
 
+/**
+ * Provider options from NEXT_PUBLIC_* env (inlined at build time):
+ *  - WEBRTC_SIGNALING_URLS: comma-separated servers; unset → y-webrtc's
+ *    public default (our own worker is opt-in, see .env.example / cloudflare/)
+ *  - WEBRTC_ROOM_KEY: optional password — encrypts signaling payloads
+ *    (offers/answers) relayed through the server; every peer must share it.
+ */
+function providerOptions(): ProviderOptions {
+  const opts: ProviderOptions = {};
+  const urls = (process.env.NEXT_PUBLIC_WEBRTC_SIGNALING_URLS ?? "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0);
+  if (urls.length > 0) opts.signaling = urls;
+  const password = process.env.NEXT_PUBLIC_WEBRTC_ROOM_KEY?.trim();
+  if (password) opts.password = password;
+  return opts;
+}
+
 /** Join (or switch to) a room. No-op if already connected to it. */
 export function enterRoom(roomId: string): void {
   if (currentRoom === roomId && provider) return;
@@ -50,7 +69,7 @@ export function enterRoom(roomId: string): void {
   attachElementsObserver();
   resetUndoManager();
 
-  const p = new WebrtcProvider(roomId, ydoc, {});
+  const p = new WebrtcProvider(roomId, ydoc, providerOptions());
   provider = p;
   p.on("status", onStatus);
   // Keep the room store's peer list (avatars + cursors) fresh from awareness.

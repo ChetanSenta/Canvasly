@@ -31,9 +31,12 @@ npm run dev        # http://localhost:3000
 | `npm run dev` | Start dev server |
 | `npm run build` | Production build |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript (strict, no emit) |
+| `npm run typecheck` | TypeScript (strict, no emit; includes `cloudflare/`) |
 | `npm test` | Vitest (single run) |
 | `npm run test:watch` | Vitest watch mode |
+| `npm run signaling:dev` | Local signaling worker (`ws://localhost:8787`) |
+| `npm run signaling:deploy` | Deploy signaling worker to Cloudflare |
+| `npm run signaling:smoke` | Protocol smoke test (needs `signaling:dev` running) |
 
 ## Environment Variables
 
