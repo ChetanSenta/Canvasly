@@ -4,16 +4,22 @@ import { ydoc } from "./doc";
 let persistence: IndexeddbPersistence | null = null;
 
 /**
- * Load/save the doc from this browser's IndexedDB (Phase 8). Client-only and
- * idempotent — call once from a mount effect. Later phases (y-webrtc) attach
- * to the same doc; local edits merge with whatever the store already has.
+ * Bind IndexedDB persistence (Phase 8) to the CURRENT room doc (Phase 9).
+ * Storage is keyed per room (`live-board:<roomId>`) so boards never bleed
+ * between rooms. Client-only; call AFTER `replaceDoc`.
  *
- * Known edge: a clear() issued before `whenSynced` resolves can be undone by
- * the load (the clear deleted nothing yet). The window is a few ms; Phase 9's
- * synced-gating will close it properly.
+ * Pass `null` on room exit to detach. Known edge: a clear() issued before
+ * `whenSynced` resolves can be undone by the load (the clear deleted nothing
+ * yet) — the window is a few ms.
  */
-export function initPersistence(): IndexeddbPersistence | null {
-  if (typeof window === "undefined" || persistence) return persistence;
-  persistence = new IndexeddbPersistence("live-board", ydoc);
+export function setPersistenceRoom(roomId: string | null): IndexeddbPersistence | null {
+  if (typeof window === "undefined") return null;
+  if (persistence) {
+    void persistence.destroy();
+    persistence = null;
+  }
+  if (roomId !== null) {
+    persistence = new IndexeddbPersistence(`live-board:${roomId}`, ydoc);
+  }
   return persistence;
 }

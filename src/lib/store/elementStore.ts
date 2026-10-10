@@ -196,7 +196,7 @@ export const useElementStore = create<ElementState>((set) => ({
 
 // Keep the Zustand mirror in sync with the Y.Doc. This also fires for remote
 // changes (y-webrtc) and persistence loads (y-indexeddb).
-yElements.observe(() => {
+function elementsObserver(): void {
   const next = yElements.toArray();
   useElementStore.setState({ elements: next });
   // Prune the selection when elements disappear (delete/undo/remote edit).
@@ -206,4 +206,20 @@ yElements.observe(() => {
     const filtered = ui.selectedIds.filter((id) => alive.has(id));
     if (filtered.length !== ui.selectedIds.length) ui.setSelectedIds(filtered);
   }
-});
+}
+
+let observedArray: typeof yElements | null = null;
+
+/**
+ * Observe the CURRENT room's element array (replaces any previous observer).
+ * Called at module load for the initial doc and again by `enterRoom` after a
+ * room switch swaps the doc.
+ */
+export function attachElementsObserver(): void {
+  if (observedArray === yElements) return;
+  if (observedArray) observedArray.unobserve(elementsObserver);
+  observedArray = yElements;
+  observedArray.observe(elementsObserver);
+}
+
+attachElementsObserver();

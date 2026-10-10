@@ -1,0 +1,96 @@
+import * as Y from "yjs";
+import { WebrtcProvider } from "y-webrtc";
+import { replaceDoc, ydoc } from "./doc";
+import { resetUndoManager } from "./undo";
+import { setPersistenceRoom } from "./persistence";
+import { readPresence } from "./presence";
+import { attachElementsObserver } from "@/lib/store/elementStore";
+import { useRoomStore, type LocalUser } from "@/lib/store/roomStore";
+
+/**
+ * Room lifecycle (Phase 9): enterRoom swaps in a fresh Y.Doc, re-binds
+ * observers/undo/persistence, and opens a y-webrtc provider scoped to the
+ * room name. Rooms are isolated: different names never sync with each other
+ * (default public signaling server — replaced by our own in Phase 10).
+ *
+ * Everything here is client-only; call it from effects.
+ */
+
+/** y-webrtc's .d.ts omits destroy() even though the class implements it. */
+type ProviderWithDestroy = WebrtcProvider & { destroy(): void };
+
+let provider: WebrtcProvider | null = null;
+let currentRoom: string | null = null;
+let detachPeers: (() => void) | null = null;
+
+const PALETTE = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#14b8a6"];
+const NAMES = ["Maple", "Comet", "Quartz", "Ember", "Otter", "Willow", "Falcon", "Onyx"];
+
+function randomLocalUser(): LocalUser {
+  const name = `${NAMES[Math.floor(Math.random() * NAMES.length)]}-${Math.floor(
+    10 + Math.random() * 90
+  )}`;
+  return {
+    name,
+    color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+    initials: name.slice(0, 2).toUpperCase(),
+  };
+}
+
+const onStatus = ({ connected }: { connected: boolean }): void => {
+  useRoomStore.getState().setStatus(connected ? "live" : "offline");
+};
+
+/** Join (or switch to) a room. No-op if already connected to it. */
+export function enterRoom(roomId: string): void {
+  if (currentRoom === roomId && provider) return;
+  leaveRoom();
+
+  replaceDoc(new Y.Doc());
+  attachElementsObserver();
+  resetUndoManager();
+
+  const p = new WebrtcProvider(roomId, ydoc, {});
+  provider = p;
+  p.on("status", onStatus);
+  // Keep the room store's peer list (avatars + cursors) fresh from awareness.
+  const syncPeers = () => useRoomStore.getState().setPeers(readPresence(p.awareness));
+  p.awareness.on("change", syncPeers);
+  detachPeers = () => p.awareness.off("change", syncPeers);
+  setPersistenceRoom(roomId);
+
+  currentRoom = roomId;
+  const localUser = randomLocalUser();
+  useRoomStore.getState().beginRoom(roomId, localUser);
+  p.awareness.setLocalState({ user: localUser, cursor: null });
+  syncPeers();
+}
+
+/** Leave the current room and tear down everything bound to its doc. */
+export function leaveRoom(): void {
+  if (!currentRoom) return;
+  const p = provider;
+  provider = null;
+  currentRoom = null;
+  if (p) {
+    detachPeers?.();
+    detachPeers = null;
+    p.off("status", onStatus);
+    (p as ProviderWithDestroy).destroy();
+    // Awareness runs a heartbeat interval that destroy() doesn't clear.
+    p.awareness.destroy();
+  }
+  setPersistenceRoom(null);
+  useRoomStore.getState().endRoom();
+}
+
+/**
+ * Broadcast our pointer position (world coords) to peers. No-op outside a
+ * room. Pass null when the pointer leaves the canvas.
+ */
+export function setLocalCursor(world: { x: number; y: number } | null): void {
+  const awareness = provider?.awareness;
+  if (!awareness) return;
+  const state = awareness.getLocalState();
+  awareness.setLocalState({ ...(state ?? {}), cursor: world });
+}

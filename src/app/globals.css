@@ -27,6 +27,8 @@
   --accent: #5e5954;
   --accent-foreground: #ffffff;
   --danger: #db4b4b;
+  --success: #2f9e5e;
+  --warning: #d98a2b;
 
   /* shadcn/ui overrides mapped to our warm cream theme */
   --background: var(--canvas);
@@ -76,6 +78,8 @@
   --muted-foreground: #a0a0a0;
 
   --destructive: #db4b4b;
+  --success: #4ade80;
+  --warning: #fbbf24;
 
   --border: #333333;
   --input: #333333;
@@ -106,6 +110,8 @@
   --color-border-active: var(--border-active);
   --color-accent: var(--accent);
   --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

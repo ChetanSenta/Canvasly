@@ -17,7 +17,7 @@ import { ContextMenu } from "./ContextMenu";
 import { TextEditor } from "./TextEditor";
 import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
-import { initPersistence } from "@/lib/collab/persistence";
+import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
 import { useUndoKeyboard } from "@/hooks/useUndoKeyboard";
 
@@ -163,6 +163,35 @@ export function CanvasStage() {
   const eraseSetRef = useRef<Set<string>>(new Set());
   const [eraseSet, setEraseSet] = useState<Set<string>>(new Set());
 
+  // ---- Remote cursor broadcast (Phase 9) ----
+  // Throttled (~25 Hz) with a trailing send so the final position lands even
+  // when the pointer stops inside the throttle window. No-op outside a room.
+  const cursorSentAtRef = useRef(0);
+  const cursorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cursorPendingRef = useRef<{ x: number; y: number } | null>(null);
+
+  const flushCursor = () => {
+    cursorTimerRef.current = null;
+    cursorSentAtRef.current = performance.now();
+    setLocalCursor(cursorPendingRef.current);
+  };
+
+  const broadcastCursor = (world: { x: number; y: number } | null) => {
+    cursorPendingRef.current = world;
+    if (world === null) {
+      if (cursorTimerRef.current) {
+        clearTimeout(cursorTimerRef.current);
+        cursorTimerRef.current = null;
+      }
+      setLocalCursor(null);
+      return;
+    }
+    if (cursorTimerRef.current) return; // flush sends the latest position
+    const wait = 40 - (performance.now() - cursorSentAtRef.current);
+    if (wait <= 0) flushCursor();
+    else cursorTimerRef.current = setTimeout(flushCursor, wait);
+  };
+
   const select = useSelectInteraction();
   useSelectionKeyboard();
   useUndoKeyboard();
@@ -170,10 +199,12 @@ export function CanvasStage() {
 
   const stageRef = useRef<Konva.Stage>(null);
   useEffect(() => {
-    // Export needs the stage; persistence loads the board from IndexedDB.
+    // Export needs the stage (persistence is bound per-room in collab/room).
     registerStage(stageRef.current);
-    initPersistence();
-    return () => registerStage(null);
+    return () => {
+      registerStage(null);
+      if (cursorTimerRef.current) clearTimeout(cursorTimerRef.current);
+    };
   }, []);
 
   // ---- Text editing (Phase 7) ----
@@ -508,6 +539,9 @@ export function CanvasStage() {
     const stage = e.target.getStage();
     const pos = stage?.getPointerPosition();
 
+    // Share our pointer with peers in the room (world coords).
+    if (pos) broadcastCursor(toWorld(pos));
+
     // Select tool drag (move/resize/rotate/marquee)
     if (activeTool === "select") {
       select.onPointerMove(e);
@@ -606,7 +640,10 @@ export function CanvasStage() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerLeave={(e) => {
+          handlePointerUp(e);
+          broadcastCursor(null);
+        }}
         onDblClick={handleDblClick}
         x={viewport.x}
         y={viewport.y}

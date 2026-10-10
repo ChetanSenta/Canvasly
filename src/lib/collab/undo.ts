@@ -13,11 +13,6 @@ import { yElements } from "./doc";
  */
 export const LOCAL_ORIGINS = ["commit", "delete", "transform", "reorder"] as const;
 
-export const undoManager = new Y.UndoManager(yElements, {
-  trackedOrigins: new Set<string>(LOCAL_ORIGINS),
-  captureTimeout: 500,
-});
-
 interface UndoState {
   canUndo: boolean;
   canRedo: boolean;
@@ -35,9 +30,30 @@ function syncStacks(): void {
   });
 }
 
-undoManager.on("stack-item-added", syncStacks);
-undoManager.on("stack-item-popped", syncStacks);
-undoManager.on("stack-cleared", syncStacks);
+function createUndoManager(): Y.UndoManager {
+  // Fresh Set per manager — Yjs adds the manager itself to trackedOrigins.
+  const um = new Y.UndoManager(yElements, {
+    trackedOrigins: new Set<string>(LOCAL_ORIGINS),
+    captureTimeout: 500,
+  });
+  um.on("stack-item-added", syncStacks);
+  um.on("stack-item-popped", syncStacks);
+  um.on("stack-cleared", syncStacks);
+  return um;
+}
+
+/** Live binding — reading importers always see the current room's manager. */
+export let undoManager: Y.UndoManager = createUndoManager();
+
+/**
+ * Rebind the manager after `replaceDoc` (room switch): the old manager is
+ * destroyed (its stacks belong to the old doc) and a fresh one starts empty.
+ */
+export function resetUndoManager(): void {
+  undoManager.destroy();
+  undoManager = createUndoManager();
+  syncStacks();
+}
 
 export function undo(): void {
   undoManager.undo();

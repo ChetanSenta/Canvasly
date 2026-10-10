@@ -1,0 +1,53 @@
+"use client";
+
+import { usePresence } from "@/hooks/usePresence";
+import { useUIStore } from "@/lib/store/uiStore";
+
+/**
+ * Remote pointers (Phase 9): awareness cursors in world coords, rendered
+ * through this client's own viewport. Overlay only — never eats pointer
+ * events.
+ */
+export function LiveCursors() {
+  const peers = usePresence();
+  const zoom = useUIStore((s) => s.viewport.zoom);
+  const vpX = useUIStore((s) => s.viewport.x);
+  const vpY = useUIStore((s) => s.viewport.y);
+
+  const cursors = peers.filter((p) => p.cursor !== null && !p.isSelf);
+  if (cursors.length === 0) return null;
+
+  return (
+    <div className="absolute inset-0 z-40 pointer-events-none overflow-hidden">
+      {cursors.map((p) => {
+        const cursor = p.cursor;
+        if (!cursor) return null;
+        return (
+          <div
+            key={p.clientId}
+            className="absolute top-0 left-0"
+            style={{
+              transform: `translate(${cursor.x * zoom + vpX}px, ${cursor.y * zoom + vpY}px)`,
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+              <path
+                d="M1.5 1.5 L1.5 13.5 L5 10.2 L7.3 14.8 L9.6 13.7 L7.3 9.3 L11.8 9 Z"
+                fill={p.user.color}
+                stroke="#ffffff"
+                strokeWidth="1"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span
+              className="absolute left-4 top-3.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
+              style={{ backgroundColor: p.user.color }}
+            >
+              {p.user.name}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

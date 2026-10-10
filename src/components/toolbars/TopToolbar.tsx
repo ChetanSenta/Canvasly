@@ -17,6 +17,8 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { deleteSelection, layerAction } from "@/lib/actions";
 import { ExportDialog } from "./ExportDialog";
+import { useRouter } from "next/navigation";
+import { useRoomStore } from "@/lib/store/roomStore";
 
 const toolGroups = [
   [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
@@ -48,6 +50,8 @@ export function TopToolbar() {
   const clearElements = useElementStore((s) => s.clear);
   const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
   const [exportOpen, setExportOpen] = useState(false);
+  const router = useRouter();
+  const roomId = useRoomStore((s) => s.roomId);
 
   const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
   const handleClearCanvas = () => clearElements();
@@ -160,8 +164,12 @@ export function TopToolbar() {
                 Export &amp; import…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {/* Phase 9: rooms */}
-              <DropdownMenuItem disabled className="text-danger font-semibold">
+              {/* BoardShell's unmount cleanup tears down the room on nav. */}
+              <DropdownMenuItem
+                disabled={!roomId}
+                onSelect={() => router.push("/")}
+                className="text-danger font-semibold focus:text-danger focus:bg-danger/10"
+              >
                 Leave room…
               </DropdownMenuItem>
             </DropdownMenuContent>
