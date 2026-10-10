@@ -6,7 +6,7 @@ import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
-import { screenToWorld, zoomAroundPoint } from "@/lib/geometry";
+import { screenToWorld, zoomAroundPoint, MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
 import { elementCenter, unionBounds } from "@/lib/selection";
 import { drawShapeRough, drawPencil, measureText, TEXT_LINE_HEIGHT } from "@/lib/render";
 import { hitTestElement } from "@/lib/hitTest";
@@ -20,6 +20,7 @@ import { registerStage } from "@/lib/export/export";
 import { createImageElement, isImageFile } from "@/lib/image";
 import { appendLocalLaserPoint, beginLocalLaser, endLocalLaser } from "@/lib/laser";
 import { expandGroupSelection } from "@/lib/groups";
+import { viewportWorldRect, isElementVisible } from "@/lib/culling";
 import { ImageNode } from "./ImageNode";
 import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
@@ -39,8 +40,19 @@ function dashFor(style: BoardElement["strokeStyle"], sw: number): number[] | und
   return undefined;
 }
 
-function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
+function ElementNode({
+  el,
+  dimmed,
+  hidden,
+}: {
+  el: BoardElement;
+  dimmed?: boolean;
+  /** Viewport-culled (Phase 13): hidden via Konva visible, tagged `culled`
+   *  so export can temporarily reveal it synchronously. */
+  hidden?: boolean;
+}) {
   const opacity = dimmed ? el.opacity * 0.3 : el.opacity;
+  const cullProps = { visible: !hidden, culled: hidden === true };
 
   // Wrap sceneFunc-drawn nodes (roughjs shapes, pencil) in a rotation
   // transform around the element's center.
@@ -66,6 +78,7 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
         sceneFunc={withRotation ? withRotation(draw) : draw}
         opacity={opacity}
         listening={false}
+        {...cullProps}
       />
     );
   }
@@ -99,6 +112,7 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
           opacity={opacity}
           listening={false}
           {...rotProps}
+          {...cullProps}
         />
       );
     case "arrow":
@@ -115,6 +129,7 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
           fill={el.stroke} // arrowhead fills with stroke color, not shape fill
           listening={false}
           {...rotProps}
+          {...cullProps}
         />
       );
     case "pencil": {
@@ -124,11 +139,12 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
           sceneFunc={withRotation ? withRotation(draw) : draw}
           opacity={opacity}
           listening={false}
+          {...cullProps}
         />
       );
     }
     case "image":
-      return <ImageNode el={el} dimmed={dimmed} />;
+      return <ImageNode el={el} dimmed={dimmed} hidden={hidden} />;
     case "text":
       return (
         <Text
@@ -142,6 +158,7 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
           opacity={opacity}
           listening={false}
           {...rotProps}
+          {...cullProps}
         />
       );
   }
@@ -435,8 +452,73 @@ export function CanvasStage() {
     }
   };
 
+  // ---- Touch (Phase 13): pinch to zoom ----
+  // Two fingers abort whatever gesture finger 1 started, then zoom+pan follow
+  // the fingers: the world point captured at the initial midpoint stays under
+  // the live midpoint while the distance ratio drives the zoom.
+  const pinchRef = useRef<{
+    dist: number;
+    mid: { x: number; y: number };
+    vp: { x: number; y: number; zoom: number };
+  } | null>(null);
+
+  const abortActiveGesture = () => {
+    if (isDrawingRef.current) {
+      isDrawingRef.current = false;
+      drawStartRef.current = null;
+      useElementStore.getState().discardDraft();
+    }
+    if (isErasingRef.current) {
+      isErasingRef.current = false;
+      eraseSetRef.current = new Set();
+      setEraseSet(new Set());
+    }
+    if (isLaseringRef.current) {
+      isLaseringRef.current = false;
+      endLocalLaser();
+    }
+    if (isPanning) setIsPanning(false);
+    select.cancel();
+  };
+
+  const touchPair = (t: TouchList): [Touch, Touch] => [t[0], t[1]];
+
+  const onTouchStart = (e: KonvaEventObject<TouchEvent>) => {
+    if (e.evt.touches.length < 2) return;
+    abortActiveGesture();
+    const [t1, t2] = touchPair(e.evt.touches);
+    pinchRef.current = {
+      dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
+      mid: { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 },
+      vp: useUIStore.getState().viewport,
+    };
+  };
+
+  const onTouchMove = (e: KonvaEventObject<TouchEvent>) => {
+    const pinch = pinchRef.current;
+    if (!pinch || e.evt.touches.length < 2) return;
+    e.evt.preventDefault();
+    const [t1, t2] = touchPair(e.evt.touches);
+    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    const mid = { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
+    const zoom = Math.min(
+      Math.max(pinch.vp.zoom * (dist / pinch.dist), MIN_ZOOM),
+      MAX_ZOOM
+    );
+    const anchor = screenToWorld(pinch.mid.x, pinch.mid.y, pinch.vp);
+    setViewport({ zoom, x: mid.x - anchor.x * zoom, y: mid.y - anchor.y * zoom });
+  };
+
+  const onTouchEnd = (e: KonvaEventObject<TouchEvent>) => {
+    if (e.evt.touches.length < 2) pinchRef.current = null;
+  };
+
   // Drag handlers for Hand Tool or Spacebar
   const isHandMode = activeTool === "hand" || isSpacePressed;
+
+  // Viewport culling (Phase 13): world rect currently on screen + margin.
+  // Offscreen ElementNodes get Konva visible=false (exportPNG re-shows them).
+  const cullRect = viewportWorldRect(viewport, dimensions.width, dimensions.height);
 
   // Screen -> world using current viewport transform (shared, tested helper)
   const toWorld = (pos: { x: number; y: number }) =>
@@ -718,6 +800,9 @@ export function CanvasStage() {
       }}
       style={{
         cursor: isHandMode ? (isPanning ? "grabbing" : "grab") : "crosshair",
+        // Touch (Phase 13): keep the browser from scrolling/zooming the page
+        // so drags, pinch, and drawing reach the stage instead.
+        touchAction: "none",
         backgroundSize: `${spacing}px ${spacing}px`,
         backgroundImage: `radial-gradient(circle at ${dotRadius}px ${dotRadius}px, var(--color-grid) ${dotRadius}px, transparent 0)`,
         backgroundPosition: `${bgPosX}px ${bgPosY}px`,
@@ -728,6 +813,9 @@ export function CanvasStage() {
         width={dimensions.width}
         height={dimensions.height}
         onWheel={handleWheel}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
         onMouseDown={(e) => {
           // Keep focus where it is when clicking the canvas — otherwise the
           // mousedown default action blurs the just-mounted TextEditor and
@@ -750,7 +838,12 @@ export function CanvasStage() {
         <Layer>
           {elements.map((el) =>
             el.id === editingTextId ? null : (
-              <ElementNode key={el.id} el={el} dimmed={eraseSet.has(el.id)} />
+              <ElementNode
+                key={el.id}
+                el={el}
+                dimmed={eraseSet.has(el.id)}
+                hidden={!isElementVisible(el, cullRect)}
+              />
             )
           )}
           {draft && draft.id !== editingTextId && (

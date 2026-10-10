@@ -9,6 +9,7 @@ import { LeftPanel } from "@/components/sidebars/LeftPanel";
 import { LiveCursors } from "@/components/canvas/LiveCursors";
 import { LaserLayer } from "@/components/canvas/LaserLayer";
 import { enterRoom, leaveRoom } from "@/lib/collab/room";
+import { useThemeStore } from "@/lib/store/themeStore";
 
 // Dyn-import Konva to avoid SSR 'window is not defined' errors
 const CanvasStage = dynamic(
@@ -22,6 +23,11 @@ export function BoardShell({ roomId }: { roomId: string }) {
     enterRoom(roomId);
     return () => leaveRoom();
   }, [roomId]);
+
+  // Theme (Phase 13): stored choice, else system preference.
+  useEffect(() => {
+    useThemeStore.getState().init();
+  }, []);
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-canvas">

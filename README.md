@@ -4,7 +4,15 @@ A collaborative whiteboard inspired by Excalidraw — real-time collaboration, i
 
 ## Status
 
-Rebuilt from scratch in phased milestones (see `MIGRATION_PLAN.md`). Currently: **Phase 0 complete** — clean foundation (app shell, design tokens, tooling).
+**All planned phases complete (Phase 0–13).** A usable Excalidraw-style whiteboard:
+
+- **Tools**: select, hand, rectangle/diamond/ellipse, line/arrow, pencil, eraser, text, image (file picker, drag-drop, paste), laser pointer
+- **Canvas**: infinite pan/zoom (wheel, trackpad pinch, ⌘+/−, touch pinch), dot grid, rotation-aware selection, resize/rotate handles, marquee multi-select, shift-add, **grouping** (⌘G / ⇧⌘G)
+- **Style panel**: stroke/fill colors, width, dashed/dotted, edges, sloppiness, opacity, text fonts
+- **Collaboration**: Yjs CRDT sync over WebRTC (y-webrtc), live cursors + remote laser trails, presence avatars, per-room ephemeral sessions
+- **Persistence**: offline IndexedDB per room, undo/redo history
+- **Export/import**: PNG (transparent/white), SVG, JSON board files
+- **Polish**: dark mode (system-aware, ⇧⌘D toggle), viewport culling for large boards, touch/mobile input, a11y (menus, tooltips, reduced motion)
 
 ## Tech Stack
 
@@ -56,15 +64,18 @@ npm run dev        # http://localhost:3000
 src/
   app/              # Next.js routes (/, /r/[roomId])
   components/
-    canvas/         # Konva stage & rendering
-    toolbars/       # Top toolbar, bottom pill, avatars
+    canvas/         # Konva stage, rendering, selection, laser
+    toolbars/       # Top toolbar, bottom pill, export dialog
     sidebars/       # Tool settings panel
-    collaboration/  # Cursors, participants (Phase 9)
+    collaboration/  # Cursors, presence bar
     ui/             # shadcn/ui primitives
+  hooks/            # Pointer interaction, keyboard, image decoding
   lib/
-    store/          # Zustand stores
+    store/          # Zustand stores (ui, elements, theme, room)
     geometry/       # Pure math helpers (tested)
-    collab/         # Yjs providers & awareness (Phase 9)
-    export/         # PNG/SVG/JSON export (Phase 8)
-cloudflare/         # Signaling Worker + Durable Object (Phase 10)
+    culling.ts      # Viewport culling (tested)
+    groups.ts       # Grouping helpers (tested)
+    collab/         # Yjs providers, awareness, room lifecycle
+    export/         # PNG/SVG/JSON export & board-file format
+cloudflare/         # Signaling Worker + Durable Object
 ```

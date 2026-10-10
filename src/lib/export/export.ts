@@ -118,6 +118,11 @@ export function exportPNG(opts: PngOptions): boolean {
   const ry = (vh - bounds.height * fit) / 2;
   stage.position({ x: rx - bounds.x * fit, y: ry - bounds.y * fit });
   stage.scale({ x: fit, y: fit });
+  // Viewport-culled nodes (Phase 13) must be captured too: reveal them for
+  // the export draw, then hide them again before the screen redraws. All in
+  // this synchronous block, so nothing flickers.
+  const culledNodes = stage.find((n: Konva.Node) => n.getAttr("culled") === true);
+  culledNodes.forEach((n) => n.visible(true));
   stage.getLayers().forEach((l) => l.draw());
 
   // Output pixels per world unit = opts.scale; expressed as Konva pixelRatio
@@ -137,6 +142,7 @@ export function exportPNG(opts: PngOptions): boolean {
 
   stage.position({ x: prev.x, y: prev.y });
   stage.scale({ x: prev.sx, y: prev.sy });
+  culledNodes.forEach((n) => n.visible(false));
   stage.getLayers().forEach((l) => l.draw());
 
   const outW = bounds.width * fit * pixelRatio;

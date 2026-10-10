@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { deleteSelection, layerAction } from "@/lib/actions";
+import { useThemeStore } from "@/lib/store/themeStore";
 import { ExportDialog } from "./ExportDialog";
 import { useRouter } from "next/navigation";
 import { useRoomStore } from "@/lib/store/roomStore";
@@ -49,6 +50,8 @@ export function TopToolbar() {
   const setViewport = useUIStore((s) => s.setViewport);
   const clearElements = useElementStore((s) => s.clear);
   const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggle);
   const [exportOpen, setExportOpen] = useState(false);
   const router = useRouter();
   const roomId = useRoomStore((s) => s.roomId);
@@ -153,6 +156,12 @@ export function TopToolbar() {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={handleResetView}>Reset view</DropdownMenuItem>
+              <DropdownMenuItem onSelect={toggleTheme} className="flex justify-between">
+                <span>Dark mode</span>
+                <span className="text-text-muted">
+                  {theme === "dark" ? "On" : "Off"} · ⇧⌘D
+                </span>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={handleClearCanvas}
                 className="text-danger font-semibold focus:text-danger focus:bg-danger/10"

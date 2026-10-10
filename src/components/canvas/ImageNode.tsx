@@ -10,11 +10,20 @@ import type { BoardElement } from "@/lib/store/elementStore";
  * center-pivot pattern as lines/arrows/text; while the data-URL is
  * decoding nothing renders (the selection bbox still shows if selected).
  */
-export function ImageNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
+export function ImageNode({
+  el,
+  dimmed,
+  hidden,
+}: {
+  el: BoardElement;
+  dimmed?: boolean;
+  hidden?: boolean;
+}) {
   const img = useImage(el.src ?? null);
   if (!img) return null;
 
   const center = elementCenter(el);
+  const cullProps = { visible: !hidden, culled: hidden === true };
   const rotProps =
     el.rotation !== 0
       ? {
@@ -35,6 +44,7 @@ export function ImageNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }
       height={el.height}
       opacity={dimmed ? el.opacity * 0.3 : el.opacity}
       listening={false}
+      {...cullProps}
       {...rotProps}
     />
   );

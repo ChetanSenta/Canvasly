@@ -286,5 +286,11 @@ export function useSelectInteraction() {
     }
   };
 
-  return { marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp };
+  /** Abort an in-progress drag without committing anything (pinch takeover). */
+  const cancel = () => {
+    dragRef.current = null;
+    setMarquee(null);
+  };
+
+  return { marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp, cancel };
 }

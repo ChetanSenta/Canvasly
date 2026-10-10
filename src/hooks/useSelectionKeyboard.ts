@@ -13,6 +13,7 @@ import {
   groupSelection,
   ungroupSelection,
 } from "@/lib/actions";
+import { useThemeStore } from "@/lib/store/themeStore";
 
 /**
  * Selection keyboard shortcuts: arrows nudge (Shift = 10px), Delete/
@@ -42,7 +43,17 @@ export function useSelectionKeyboard(): void {
           }
           return;
         }
-        if (key === "d") { e.preventDefault(); duplicateSelection(); return; }
+        if (key === "d") {
+          // ⇧⌘D toggles dark mode; plain ⌘D duplicates (checked first).
+          if (e.shiftKey) {
+            e.preventDefault();
+            useThemeStore.getState().toggle();
+            return;
+          }
+          e.preventDefault();
+          duplicateSelection();
+          return;
+        }
         if (key === "g") {
           e.preventDefault();
           if (e.shiftKey) ungroupSelection();
