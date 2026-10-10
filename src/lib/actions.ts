@@ -75,3 +75,17 @@ export function layerAction(mode: LayerAction): void {
   if (ids.length === 0) return;
   useElementStore.getState().reorderElements(ids, mode);
 }
+
+/**
+ * Restyle every selected element in ONE transaction (Phase 6 — properties
+ * panel). The caller also persists the patch to toolSettings so it becomes
+ * the default for the next draw.
+ */
+export function applyStyleToSelection(patch: Partial<BoardElement>): void {
+  const { selectedIds } = useUIStore.getState();
+  const { elements } = useElementStore.getState();
+  const patches = elements
+    .filter((el) => selectedIds.includes(el.id))
+    .map((el) => ({ id: el.id, patch }));
+  if (patches.length > 0) useElementStore.getState().updateElements(patches);
+}
