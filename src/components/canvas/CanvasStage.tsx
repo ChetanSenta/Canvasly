@@ -18,6 +18,7 @@ import { TextEditor } from "./TextEditor";
 import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
 import { createImageElement, isImageFile } from "@/lib/image";
+import { appendLocalLaserPoint, beginLocalLaser, endLocalLaser } from "@/lib/laser";
 import { ImageNode } from "./ImageNode";
 import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
@@ -164,6 +165,7 @@ export function CanvasStage() {
   const isDrawingRef = useRef(false);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
   const isErasingRef = useRef(false);
+  const isLaseringRef = useRef(false);
   const eraseSetRef = useRef<Set<string>>(new Set());
   const [eraseSet, setEraseSet] = useState<Set<string>>(new Set());
 
@@ -479,6 +481,17 @@ export function CanvasStage() {
       return;
     }
 
+    // Laser: click-drag leaves a fading trail (never touches the board)
+    if (activeTool === "laser") {
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      if (!pos) return;
+      isLaseringRef.current = true;
+      beginLocalLaser();
+      appendLocalLaserPoint(toWorld(pos));
+      return;
+    }
+
     // Image tool: open the file picker, placing the file at the click point
     if (activeTool === "image") {
       const stage = e.target.getStage();
@@ -591,6 +604,9 @@ export function CanvasStage() {
     // Share our pointer with peers in the room (world coords).
     if (pos) broadcastCursor(toWorld(pos));
 
+    // Laser: extend the trail while dragging (awareness rides the cursor channel)
+    if (isLaseringRef.current && pos) appendLocalLaserPoint(toWorld(pos));
+
     // Select tool drag (move/resize/rotate/marquee)
     if (activeTool === "select") {
       select.onPointerMove(e);
@@ -650,6 +666,14 @@ export function CanvasStage() {
       setEraseSet(new Set());
       if (ids.length > 0) useElementStore.getState().deleteElements(ids);
     }
+    if (isLaseringRef.current) {
+      isLaseringRef.current = false;
+      endLocalLaser();
+      // One final awareness update so peers' trails stop at the last point.
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      if (pos) broadcastCursor(toWorld(pos));
+    }
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
       drawStartRef.current = null;
@@ -701,6 +725,12 @@ export function CanvasStage() {
         width={dimensions.width}
         height={dimensions.height}
         onWheel={handleWheel}
+        onMouseDown={(e) => {
+          // Keep focus where it is when clicking the canvas — otherwise the
+          // mousedown default action blurs the just-mounted TextEditor and
+          // the blur-commit destroys it before the user can type.
+          e.evt.preventDefault();
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

@@ -7,6 +7,7 @@ import { BottomPill } from "@/components/toolbars/BottomPill";
 import { PresenceBar } from "@/components/collaboration/PresenceBar";
 import { LeftPanel } from "@/components/sidebars/LeftPanel";
 import { LiveCursors } from "@/components/canvas/LiveCursors";
+import { LaserLayer } from "@/components/canvas/LaserLayer";
 import { enterRoom, leaveRoom } from "@/lib/collab/room";
 
 // Dyn-import Konva to avoid SSR 'window is not defined' errors
@@ -30,6 +31,7 @@ export function BoardShell({ roomId }: { roomId: string }) {
       <PresenceBar />
       <LeftPanel />
       <LiveCursors />
+      <LaserLayer />
     </main>
   );
 }
