@@ -100,4 +100,27 @@ describe("parseBoardFile validation", () => {
     expect(parsed[0].fontSize).toBe(20);
     expect(parsed[0].fontFamily).toBe("Inter");
   });
+
+  it("round-trips image elements with their data URL", () => {
+    const img: BoardElement = {
+      ...el({ id: "img1", type: "image" }),
+      src: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    const parsed = parseBoardFile(serializeBoard([img]));
+    expect(parsed).toEqual([img]);
+  });
+
+  it("drops image elements without a valid data-URL src", () => {
+    const parsed = parseBoardFile(
+      JSON.stringify({
+        version: 1,
+        type: "live-board",
+        elements: [
+          { ...el({ type: "image" }), src: "https://evil.example/x.png" },
+          { ...el({ type: "image" }) }, // no src at all
+        ],
+      })
+    );
+    expect(parsed).toHaveLength(0);
+  });
 });

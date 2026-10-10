@@ -34,6 +34,11 @@ export function copySelection(): void {
     .map((el) => ({ ...el, points: el.points ? el.points.map((v) => v) : null }));
 }
 
+/** Whether Ctrl+V should paste board elements (vs. letting the OS paste through). */
+export function hasCopiedElements(): boolean {
+  return clipboard.length > 0;
+}
+
 export function pasteSelection(): void {
   if (clipboard.length === 0) return;
   const newIds = useElementStore

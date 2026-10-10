@@ -6,6 +6,7 @@ import {
   deleteSelection,
   copySelection,
   pasteSelection,
+  hasCopiedElements,
   duplicateSelection,
   selectAll,
   nudgeSelection,
@@ -30,7 +31,15 @@ export function useSelectionKeyboard(): void {
         const key = e.key.toLowerCase();
         if (key === "a") { e.preventDefault(); selectAll(); return; }
         if (key === "c") { copySelection(); return; }
-        if (key === "v") { e.preventDefault(); pasteSelection(); return; }
+        if (key === "v") {
+          // Only swallow the keystroke when we have copied elements —
+          // otherwise the native paste event fires (image paste, Phase 11).
+          if (hasCopiedElements()) {
+            e.preventDefault();
+            pasteSelection();
+          }
+          return;
+        }
         if (key === "d") { e.preventDefault(); duplicateSelection(); return; }
         return;
       }

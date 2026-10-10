@@ -80,6 +80,10 @@ export function LeftPanel() {
     !editingSelection ||
     selectedEls.some((el) => el.type === "rectangle" || el.type === "diamond" || el.type === "ellipse");
 
+  // Images carry no stroke/fill — image-only selections show just opacity
+  const imagesOnly =
+    editingSelection && selectedEls.length > 0 && selectedEls.every((el) => el.type === "image");
+
   /** Persist the default AND apply to the live selection (one Yjs tx). */
   const setStyle = (patch: StylePatch) => {
     updateSettings(patch);
@@ -107,22 +111,24 @@ export function LeftPanel() {
 
         <div className="p-4 space-y-6">
           {/* Stroke - Common */}
-          <section className="space-y-3">
-            <label className="text-xs font-semibold text-text-strong tracking-wide uppercase">Stroke</label>
-            <div className="grid grid-cols-6 gap-2">
-              {STROKE_COLORS.map(c => (
-                <button
-                  key={c}
-                  onClick={() => setStyle({ stroke: c })}
-                  aria-label={`Stroke color ${c}`}
-                  aria-pressed={eff.stroke === c && allMatch("stroke", c)}
-                  className={`color-swatch ${eff.stroke === c && allMatch("stroke", c) ? "active" : ""}`}
-                  style={{ backgroundColor: c }}
-                  title={c}
-                />
-              ))}
-            </div>
-          </section>
+          {!imagesOnly && (
+            <section className="space-y-3">
+              <label className="text-xs font-semibold text-text-strong tracking-wide uppercase">Stroke</label>
+              <div className="grid grid-cols-6 gap-2">
+                {STROKE_COLORS.map(c => (
+                  <button
+                    key={c}
+                    onClick={() => setStyle({ stroke: c })}
+                    aria-label={`Stroke color ${c}`}
+                    aria-pressed={eff.stroke === c && allMatch("stroke", c)}
+                    className={`color-swatch ${eff.stroke === c && allMatch("stroke", c) ? "active" : ""}`}
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Fill - Non-text, closed shapes only */}
           {!isText && hasClosedShape && (
@@ -148,7 +154,7 @@ export function LeftPanel() {
           )}
 
           {/* Stroke Width & Style */}
-          {!isText && (
+          {!isText && !imagesOnly && (
             <section className="space-y-3">
               <label className="text-xs font-semibold text-text-strong tracking-wide uppercase">Stroke width</label>
               <div className="flex gap-2">

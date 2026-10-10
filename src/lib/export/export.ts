@@ -252,6 +252,11 @@ function svgForElement(el: BoardElement, rc: RoughSVG): string {
     case "pencil":
       inner = svgPencil(el);
       break;
+    case "image":
+      inner = el.src
+        ? `<image href="${escapeXml(el.src)}" x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" preserveAspectRatio="none"/>`
+        : "";
+      break;
     case "text":
       inner = svgText(el);
       break;

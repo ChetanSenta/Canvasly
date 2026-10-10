@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Stage, Layer, Shape as KonvaShape, Line, Arrow, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
@@ -17,6 +17,8 @@ import { ContextMenu } from "./ContextMenu";
 import { TextEditor } from "./TextEditor";
 import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
+import { createImageElement, isImageFile } from "@/lib/image";
+import { ImageNode } from "./ImageNode";
 import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
 import { useUndoKeyboard } from "@/hooks/useUndoKeyboard";
@@ -123,6 +125,8 @@ function ElementNode({ el, dimmed }: { el: BoardElement; dimmed?: boolean }) {
         />
       );
     }
+    case "image":
+      return <ImageNode el={el} dimmed={dimmed} />;
     case "text":
       return (
         <Text
@@ -206,6 +210,42 @@ export function CanvasStage() {
       if (cursorTimerRef.current) clearTimeout(cursorTimerRef.current);
     };
   }, []);
+
+  // ---- Image insertion (Phase 11) ----
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const insertAtRef = useRef<{ x: number; y: number } | null>(null);
+
+  const stageCenterWorld = useCallback((): { x: number; y: number } => {
+    const size = stageRef.current?.size();
+    if (!size) return { x: 0, y: 0 };
+    return screenToWorld(size.width / 2, size.height / 2, useUIStore.getState().viewport);
+  }, []);
+
+  /** Load a file as an image element, select it, and switch to the select tool. */
+  const insertImageFile = useCallback(async (file: File, at: { x: number; y: number }) => {
+    const el = await createImageElement(file, at);
+    if (!el) return; // non-image or undecodable file — silently ignore
+    const ids = useElementStore.getState().addElements([el]);
+    useUIStore.getState().setActiveTool("select");
+    useUIStore.getState().setSelectedIds(ids);
+  }, []);
+
+  // Clipboard images paste at the viewport center. (Ctrl+V with copied
+  // elements is handled by useSelectionKeyboard, which only swallows the
+  // keystroke when it has something to paste — otherwise the native paste
+  // event lands here.)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      const file = Array.from(e.clipboardData?.files ?? []).find(isImageFile);
+      if (!file) return;
+      e.preventDefault();
+      void insertImageFile(file, stageCenterWorld());
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [insertImageFile, stageCenterWorld]);
 
   // ---- Text editing (Phase 7) ----
   // editingTextId points at either an in-progress draft or an existing text
@@ -439,6 +479,15 @@ export function CanvasStage() {
       return;
     }
 
+    // Image tool: open the file picker, placing the file at the click point
+    if (activeTool === "image") {
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      insertAtRef.current = pos ? toWorld(pos) : stageCenterWorld();
+      imageInputRef.current?.click();
+      return;
+    }
+
     // Text tool: click existing text to edit it, otherwise place a new box
     if (activeTool === "text") {
       const stage = e.target.getStage();
@@ -625,6 +674,21 @@ export function CanvasStage() {
       ref={containerRef}
       className="absolute inset-0 bg-canvas overflow-hidden"
       onContextMenu={handleContextMenu}
+      onDragOver={(e) => {
+        e.preventDefault(); // allow dropping image files
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const file = Array.from(e.dataTransfer.files).find(isImageFile);
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (!file || !rect) return;
+        const at = screenToWorld(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          useUIStore.getState().viewport
+        );
+        void insertImageFile(file, at);
+      }}
       style={{
         cursor: isHandMode ? (isPanning ? "grabbing" : "grab") : "crosshair",
         backgroundSize: `${spacing}px ${spacing}px`,
@@ -692,6 +756,19 @@ export function CanvasStage() {
           onClose={() => setContextMenu(null)}
         />
       )}
+      {/* Image picker for the image tool (Phase 11) */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const at = insertAtRef.current ?? stageCenterWorld();
+          if (file) void insertImageFile(file, at);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import type { BoardElement, ElementType } from "@/lib/store/elementStore";
+import { isValidImageSrc } from "@/lib/image";
 
 /**
  * Board file format for JSON export/import (Phase 8). Pure and DOM-free so
@@ -14,7 +15,7 @@ export interface BoardFile {
 }
 
 const VALID_TYPES = new Set<ElementType>([
-  "rectangle", "diamond", "ellipse", "line", "arrow", "pencil", "text",
+  "rectangle", "diamond", "ellipse", "line", "arrow", "pencil", "text", "image",
 ]);
 const VALID_STROKE_STYLES = new Set(["solid", "dashed", "dotted"]);
 const VALID_EDGES = new Set(["straight", "rounded"]);
@@ -74,6 +75,11 @@ function sanitizeElement(raw: unknown): BoardElement | null {
     el.text = str(o.text, "");
     el.fontSize = Math.max(6, num(o.fontSize, 20));
     el.fontFamily = str(o.fontFamily, "Inter");
+  }
+  if (o.type === "image") {
+    // An image without a decodable data-URL payload is hopeless — drop it.
+    if (!isValidImageSrc(o.src)) return null;
+    el.src = o.src;
   }
   return el;
 }

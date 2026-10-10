@@ -11,7 +11,8 @@ export type ElementType =
   | "line"
   | "arrow"
   | "pencil"
-  | "text";
+  | "text"
+  | "image";
 
 export interface BoardElement {
   id: string;
@@ -37,6 +38,9 @@ export interface BoardElement {
   text?: string;
   fontSize?: number;
   fontFamily?: string;
+  // Image elements only: a data-URL (data:image/...;base64,...) — stored in
+  // the Yjs doc so it syncs and persists like any other element.
+  src?: string;
 }
 
 interface ElementState {
