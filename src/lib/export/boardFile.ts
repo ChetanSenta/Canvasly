@@ -53,6 +53,13 @@ function sanitizeElement(raw: unknown): BoardElement | null {
     Array.isArray(o.points) && o.points.every((n) => typeof n === "number" && Number.isFinite(n))
       ? (o.points as number[])
       : null;
+  // Groups (Phase 12): sane strings only, shallow nesting capped.
+  const groupIds =
+    Array.isArray(o.groupIds) && o.groupIds.length > 0
+      ? o.groupIds
+          .filter((g): g is string => typeof g === "string" && g.length > 0 && g.length <= 32)
+          .slice(0, 8)
+      : [];
 
   const el: BoardElement = {
     id: str(o.id, nanoid(10)),
@@ -71,6 +78,7 @@ function sanitizeElement(raw: unknown): BoardElement | null {
     edges,
     rotation: num(o.rotation, 0),
   };
+  if (groupIds.length > 0) el.groupIds = groupIds;
   if (o.type === "text") {
     el.text = str(o.text, "");
     el.fontSize = Math.max(6, num(o.fontSize, 20));

@@ -7,8 +7,12 @@ import {
   pasteSelection,
   duplicateSelection,
   layerAction,
+  groupSelection,
+  ungroupSelection,
 } from "@/lib/actions";
+import { hasGroupedElements } from "@/lib/groups";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useElementStore } from "@/lib/store/elementStore";
 
 interface ContextMenuProps {
   /** Screen-space position to open at. */
@@ -32,6 +36,11 @@ interface MenuItem {
 export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
+  const selectedIds = useUIStore((s) => s.selectedIds);
+  const elements = useElementStore((s) => s.elements);
+  const selectedEls = elements.filter((el) => selectedIds.includes(el.id));
+  const canGroup = selectedEls.length >= 2;
+  const canUngroup = hasGroupedElements(selectedEls);
 
   // Close on any click (capture, so menu clicks run first) or Escape.
   useEffect(() => {
@@ -54,6 +63,9 @@ export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
     { label: "Bring forward", shortcut: "]", action: () => layerAction("forward"), disabled: !hasSelection },
     { label: "Send backward", shortcut: "[", action: () => layerAction("backward"), disabled: !hasSelection },
     { label: "Send to back", action: () => layerAction("back"), disabled: !hasSelection },
+    { label: "─", action: () => {} },
+    { label: "Group selection", shortcut: "⌘G", action: groupSelection, disabled: !canGroup },
+    { label: "Ungroup", shortcut: "⇧⌘G", action: ungroupSelection, disabled: !canUngroup },
     { label: "─", action: () => {} },
     { label: "Copy", shortcut: "⌘C", action: copySelection, disabled: !hasSelection },
     { label: "Paste", shortcut: "⌘V", action: pasteSelection },

@@ -19,6 +19,7 @@ import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
 import { createImageElement, isImageFile } from "@/lib/image";
 import { appendLocalLaserPoint, beginLocalLaser, endLocalLaser } from "@/lib/laser";
+import { expandGroupSelection } from "@/lib/groups";
 import { ImageNode } from "./ImageNode";
 import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
@@ -321,10 +322,12 @@ export function CanvasStage() {
     const els = useElementStore.getState().elements;
     for (let i = els.length - 1; i >= 0; i--) {
       if (hitTestElement(els[i], world, tol)) {
+        // Right-clicking a group member selects the whole group.
+        const target = expandGroupSelection(els, [els[i].id]);
         const ids = new Set(useUIStore.getState().selectedIds);
-        if (!ids.has(els[i].id)) {
+        if (!target.every((id) => ids.has(id))) {
           ids.clear();
-          ids.add(els[i].id);
+          for (const id of target) ids.add(id);
           useUIStore.getState().setSelectedIds([...ids]);
         }
         break;

@@ -34,6 +34,9 @@ export interface BoardElement {
   edges: "straight" | "rounded";
   // Rotation in degrees around the element's local-rect center.
   rotation: number;
+  // Grouping (Phase 12): ids of groups this element belongs to, outermost
+  // last. Empty/absent = ungrouped. Excalidraw-style — no group entities.
+  groupIds?: string[];
   // Text elements only (width/height = measured text bbox):
   text?: string;
   fontSize?: number;

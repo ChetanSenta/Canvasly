@@ -7,6 +7,8 @@ import {
   duplicateSelection,
   nudgeSelection,
   layerAction,
+  groupSelection,
+  ungroupSelection,
 } from "./actions";
 
 function makeEl(partial: Partial<BoardElement> = {}): Omit<BoardElement, "id"> {
@@ -98,5 +100,49 @@ describe("layerAction", () => {
     expect(useElementStore.getState().elements[2].id).toBe(ids[0]);
     layerAction("back");
     expect(useElementStore.getState().elements[0].id).toBe(ids[0]);
+  });
+});
+
+describe("grouping", () => {
+  it("groupSelection wraps the selection in a shared group id", () => {
+    const ids = useElementStore.getState().addElements([makeEl(), makeEl(), makeEl()]);
+    useUIStore.getState().setSelectedIds([ids[0], ids[1]]);
+    groupSelection();
+    const els = useElementStore.getState().elements;
+    expect(els[0].groupIds).toHaveLength(1);
+    expect(els[0].groupIds).toEqual(els[1].groupIds); // same group
+    expect(els[2].groupIds ?? []).toHaveLength(0); // third untouched
+  });
+
+  it("requires at least two elements", () => {
+    const ids = useElementStore.getState().addElements([makeEl()]);
+    useUIStore.getState().setSelectedIds([ids[0]]);
+    groupSelection();
+    expect(useElementStore.getState().elements[0].groupIds ?? []).toHaveLength(0);
+  });
+
+  it("ungroupSelection removes only the outermost group", () => {
+    const ids = useElementStore.getState().addElements([makeEl(), makeEl()]);
+    useUIStore.getState().setSelectedIds(ids);
+    groupSelection(); // inner
+    groupSelection(); // outer
+    expect(useElementStore.getState().elements[0].groupIds).toHaveLength(2);
+    ungroupSelection();
+    expect(useElementStore.getState().elements[0].groupIds).toHaveLength(1);
+    ungroupSelection();
+    expect(useElementStore.getState().elements[0].groupIds ?? []).toHaveLength(0);
+  });
+
+  it("duplicateSelection remaps group ids so copies form their own group", () => {
+    const ids = useElementStore.getState().addElements([makeEl(), makeEl()]);
+    useUIStore.getState().setSelectedIds(ids);
+    groupSelection();
+    duplicateSelection();
+    const els = useElementStore.getState().elements;
+    const origA = els[0];
+    const copyA = els[2];
+    const copyB = els[3];
+    expect(copyA.groupIds).not.toEqual(origA.groupIds);
+    expect(copyA.groupIds).toEqual(copyB.groupIds); // copy pair shares its own group
   });
 });

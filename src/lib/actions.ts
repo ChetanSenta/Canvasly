@@ -1,6 +1,9 @@
+import { nanoid } from "nanoid";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { translatePatch } from "@/lib/selection";
+import { outermostGroupId, remapGroupIds } from "@/lib/groups";
+import { undoManager } from "@/lib/collab/undo";
 
 /**
  * Selection-level actions shared by keyboard shortcuts, the right-click
@@ -41,18 +44,24 @@ export function hasCopiedElements(): boolean {
 
 export function pasteSelection(): void {
   if (clipboard.length === 0) return;
-  const newIds = useElementStore
-    .getState()
-    .addElements(clipboard.map((el) => cloneForInsert(el, 10)));
+  // Copies form their own groups (fresh ids) instead of sharing originals'.
+  const copies = remapGroupIds(
+    clipboard.map((el) => cloneForInsert(el, 10)),
+    () => nanoid(10)
+  );
+  const newIds = useElementStore.getState().addElements(copies);
   useUIStore.getState().setSelectedIds(newIds);
 }
 
 export function duplicateSelection(): void {
   const { selectedIds } = useUIStore.getState();
   const { elements } = useElementStore.getState();
-  const copies = elements
-    .filter((el) => selectedIds.includes(el.id))
-    .map((el) => cloneForInsert(el, 10));
+  const copies = remapGroupIds(
+    elements
+      .filter((el) => selectedIds.includes(el.id))
+      .map((el) => cloneForInsert(el, 10)),
+    () => nanoid(10)
+  );
   if (copies.length === 0) return;
   const newIds = useElementStore.getState().addElements(copies);
   useUIStore.getState().setSelectedIds(newIds);
@@ -79,6 +88,46 @@ export function layerAction(mode: LayerAction): void {
   const ids = useUIStore.getState().selectedIds;
   if (ids.length === 0) return;
   useElementStore.getState().reorderElements(ids, mode);
+}
+
+// ---- Grouping (Phase 12) ----
+
+/** Wrap the current selection (≥2 elements) in a new outer group. */
+export function groupSelection(): void {
+  const { selectedIds } = useUIStore.getState();
+  const elements = useElementStore
+    .getState()
+    .elements.filter((el) => selectedIds.includes(el.id));
+  if (elements.length < 2) return;
+  const gid = nanoid(10);
+  undoManager.stopCapturing(); // group = its own undo step
+  useElementStore
+    .getState()
+    .updateElements(
+      elements.map((el) => ({ id: el.id, patch: { groupIds: [...(el.groupIds ?? []), gid] } }))
+    );
+}
+
+/** Remove the outermost group from every grouped element in the selection. */
+export function ungroupSelection(): void {
+  const { selectedIds } = useUIStore.getState();
+  const { elements } = useElementStore.getState();
+  const outerIds = new Set<string>();
+  for (const el of elements) {
+    if (!selectedIds.includes(el.id)) continue;
+    const gid = outermostGroupId(el);
+    if (gid) outerIds.add(gid);
+  }
+  if (outerIds.size === 0) return;
+  undoManager.stopCapturing(); // ungroup = its own undo step
+  useElementStore.getState().updateElements(
+    elements
+      .filter((el) => (el.groupIds ?? []).some((g) => outerIds.has(g)))
+      .map((el) => ({
+        id: el.id,
+        patch: { groupIds: (el.groupIds ?? []).filter((g) => !outerIds.has(g)) },
+      }))
+  );
 }
 
 /**

@@ -10,6 +10,8 @@ import {
   duplicateSelection,
   selectAll,
   nudgeSelection,
+  groupSelection,
+  ungroupSelection,
 } from "@/lib/actions";
 
 /**
@@ -41,6 +43,12 @@ export function useSelectionKeyboard(): void {
           return;
         }
         if (key === "d") { e.preventDefault(); duplicateSelection(); return; }
+        if (key === "g") {
+          e.preventDefault();
+          if (e.shiftKey) ungroupSelection();
+          else groupSelection();
+          return;
+        }
         return;
       }
 

@@ -123,4 +123,23 @@ describe("parseBoardFile validation", () => {
     );
     expect(parsed).toHaveLength(0);
   });
+
+  it("round-trips group ids and sanitizes hostile ones", () => {
+    const parsed = parseBoardFile(
+      JSON.stringify({
+        version: 1,
+        type: "live-board",
+        elements: [
+          { ...el({ id: "g1" }), groupIds: ["grp-a"] },
+          { ...el({ id: "g2" }), groupIds: ["grp-a"] },
+          { ...el({ id: "g3" }), groupIds: [42, "ok", "", "x".repeat(64)] }, // only "ok" survives
+          { ...el({ id: "g4" }), groupIds: "not-an-array" },
+        ],
+      })
+    );
+    expect(parsed.find((e) => e.id === "g1")?.groupIds).toEqual(["grp-a"]);
+    expect(parsed.find((e) => e.id === "g2")?.groupIds).toEqual(["grp-a"]);
+    expect(parsed.find((e) => e.id === "g3")?.groupIds).toEqual(["ok"]);
+    expect(parsed.find((e) => e.id === "g4")?.groupIds).toBeUndefined(); // invalid → absent
+  });
 });

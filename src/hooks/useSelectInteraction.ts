@@ -18,13 +18,20 @@ import {
   rotatePatch,
 } from "@/lib/selection";
 import { hitTestElement } from "@/lib/hitTest";
+import { expandGroupSelection } from "@/lib/groups";
 
 const HANDLE_HIT_R = 6; // screen px
 const CLICK_SLOP = 3; // screen px — drag smaller than this counts as click
 
 type SelectDrag =
   | { kind: "marquee"; start: Point }
-  | { kind: "move"; startPointer: Point; snapshot: BoardElement[] }
+  | {
+      kind: "move";
+      startPointer: Point;
+      snapshot: BoardElement[];
+      /** Plain-click target set: selection narrows to this on a no-move click. */
+      clickTarget?: string[];
+    }
   | { kind: "resize"; handle: HandleId; bounds: Rect; startPointer: Point; snapshot: BoardElement[] }
   | { kind: "rotate"; pivot: Point; startPointer: Point; snapshot: BoardElement[] }
   | null;
@@ -132,16 +139,27 @@ export function useSelectInteraction() {
       return true;
     }
 
-    // 2. Element hit
+    // 2. Element hit — picking any member picks its whole outermost group
     const hit = hitTest(p);
     if (hit) {
+      const targetIds = expandGroupSelection(useElementStore.getState().elements, [hit.id]);
       const ids = new Set(useUIStore.getState().selectedIds);
       if (e.evt.shiftKey) {
-        if (ids.has(hit.id)) ids.delete(hit.id);
-        else ids.add(hit.id);
-      } else if (!ids.has(hit.id)) {
-        ids.clear();
-        ids.add(hit.id);
+        // Toggle the whole group: remove all members only if all are selected.
+        const allSelected = targetIds.every((id) => ids.has(id));
+        for (const id of targetIds) {
+          if (allSelected) ids.delete(id);
+          else ids.add(id);
+        }
+      } else {
+        // Drag-ready: keep the selection while it already contains the
+        // target (so pressing and dragging moves the whole selection).
+        // A no-move click narrows to the target at pointerup (clickTarget).
+        const contains = targetIds.every((id) => ids.has(id));
+        if (!contains) {
+          ids.clear();
+          for (const id of targetIds) ids.add(id);
+        }
       }
       setSelectedIds([...ids]);
       const sel = selectedElements();
@@ -150,6 +168,7 @@ export function useSelectInteraction() {
           kind: "move",
           startPointer: p,
           snapshot: sel.map((el) => ({ ...el, points: el.points ? [...el.points] : null })),
+          ...(e.evt.shiftKey ? {} : { clickTarget: targetIds }),
         };
       }
       return true;
@@ -236,14 +255,33 @@ export function useSelectInteraction() {
         width: w,
         height: h,
       };
-      const hits = useElementStore
-        .getState()
-        .elements.filter((el) => marqueeIntersects(el, rect))
-        .map((el) => el.id);
+      const hits = expandGroupSelection(
+        useElementStore.getState().elements,
+        useElementStore
+          .getState()
+          .elements.filter((el) => marqueeIntersects(el, rect))
+          .map((el) => el.id)
+      );
       if (e.evt.shiftKey) {
         setSelectedIds([...new Set([...useUIStore.getState().selectedIds, ...hits])]);
       } else {
         setSelectedIds(hits);
+      }
+    } else if (drag.kind === "move" && drag.clickTarget) {
+      // No-move click on an element already in a larger selection → narrow
+      // to the clicked target (dragging keeps the full selection instead).
+      const p = toWorldFromEvent(e);
+      const zoom = useUIStore.getState().viewport.zoom;
+      if (p) {
+        const dx = (p.x - drag.startPointer.x) * zoom;
+        const dy = (p.y - drag.startPointer.y) * zoom;
+        if (Math.abs(dx) < CLICK_SLOP && Math.abs(dy) < CLICK_SLOP) {
+          const cur = useUIStore.getState().selectedIds;
+          const same =
+            drag.clickTarget.length === cur.length &&
+            drag.clickTarget.every((id) => cur.includes(id));
+          if (!same) setSelectedIds(drag.clickTarget);
+        }
       }
     }
   };
