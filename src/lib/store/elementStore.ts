@@ -28,6 +28,8 @@ export interface BoardElement {
   // Closed shapes (roughjs):
   sloppiness: 0 | 1 | 2; // smooth | natural | rough
   edges: "straight" | "rounded";
+  // Rotation in degrees around the element's local-rect center.
+  rotation: number;
 }
 
 interface ElementState {
@@ -39,6 +41,12 @@ interface ElementState {
   discardDraft: () => void;
   clear: () => void;
   deleteElements: (ids: string[]) => void;
+  /** Patch many elements in ONE transaction (move/resize/rotate/nudge). */
+  updateElements: (patches: Array<{ id: string; patch: Partial<BoardElement> }>) => void;
+  /** Reorder selected ids: to front/back or by one step forward/backward. */
+  reorderElements: (ids: string[], mode: "front" | "back" | "forward" | "backward") => void;
+  /** Insert elements (paste/duplicate) in one transaction; returns new ids. */
+  addElements: (els: Array<Omit<BoardElement, "id">>) => string[];
 }
 
 function isMeaningful(draft: BoardElement): boolean {
@@ -95,7 +103,75 @@ export const useElementStore = create<ElementState>((set) => ({
       for (let i = indices.length - 1; i >= 0; i--) {
         yElements.delete(indices[i], 1);
       }
-    }, "eraser");
+    }, "delete");
+  },
+
+  // Batch patch in ONE transaction (Yjs items are immutable: replace in place).
+  updateElements: (patches) => {
+    if (patches.length === 0) return;
+    const byId = new Map(patches.map((p) => [p.id, p.patch]));
+    ydoc.transact(() => {
+      const current = yElements.toArray();
+      // Collect (index, replacement) then apply back-to-front.
+      const swaps: Array<{ index: number; el: BoardElement }> = [];
+      current.forEach((el, i) => {
+        const patch = byId.get(el.id);
+        if (patch) swaps.push({ index: i, el: { ...el, ...patch } });
+      });
+      for (let i = swaps.length - 1; i >= 0; i--) {
+        yElements.delete(swaps[i].index, 1);
+        yElements.insert(swaps[i].index, [swaps[i].el]);
+      }
+    }, "transform");
+  },
+
+  // Reorder within one transaction. Array order = z-order (last = front).
+  reorderElements: (ids, mode) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    ydoc.transact(() => {
+      const arr = yElements.toArray();
+      const selected = arr.filter((el) => idSet.has(el.id));
+      const rest = arr.filter((el) => !idSet.has(el.id));
+      let next: BoardElement[];
+      switch (mode) {
+        case "front":
+          next = [...rest, ...selected];
+          break;
+        case "back":
+          next = [...selected, ...rest];
+          break;
+        case "forward": {
+          next = arr.slice();
+          // Walk from front to back, swapping selected elements forward
+          // past their unselected neighbors.
+          for (let i = next.length - 2; i >= 0; i--) {
+            if (idSet.has(next[i].id) && !idSet.has(next[i + 1].id)) {
+              [next[i], next[i + 1]] = [next[i + 1], next[i]];
+            }
+          }
+          break;
+        }
+        case "backward": {
+          next = arr.slice();
+          for (let i = 1; i < next.length; i++) {
+            if (idSet.has(next[i].id) && !idSet.has(next[i - 1].id)) {
+              [next[i], next[i - 1]] = [next[i - 1], next[i]];
+            }
+          }
+          break;
+        }
+      }
+      yElements.delete(0, yElements.length);
+      yElements.insert(0, next);
+    }, "reorder");
+  },
+
+  addElements: (els) => {
+    if (els.length === 0) return [];
+    const withIds = els.map((el) => ({ ...el, id: nanoid(10) }));
+    yElements.push(withIds);
+    return withIds.map((el) => el.id);
   },
 }));
 

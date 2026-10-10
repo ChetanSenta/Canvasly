@@ -1,0 +1,231 @@
+import type { BoardElement } from "@/lib/store/elementStore";
+
+/**
+ * Pure selection geometry — no React, no Konva.
+ * All angles are degrees (Konva-native). Rotation pivots around the
+ * element's local-rect center, matching how ElementNode renders.
+ */
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+export const HANDLES: HandleId[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+/** Rotate a point around a center by an angle in degrees. */
+export function rotatePointDeg(p: Point, center: Point, deg: number): Point {
+  if (deg === 0) return p;
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = p.x - center.x;
+  const dy = p.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}
+
+/** The element's unrotated geometry rect (world coords, pre-rotation). */
+export function elementLocalRect(el: BoardElement): Rect {
+  if (el.points && el.points.length >= 4) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < el.points.length; i += 2) {
+      minX = Math.min(minX, el.points[i]);
+      maxX = Math.max(maxX, el.points[i]);
+      minY = Math.min(minY, el.points[i + 1]);
+      maxY = Math.max(maxY, el.points[i + 1]);
+    }
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }
+  return { x: el.x, y: el.y, width: el.width, height: el.height };
+}
+
+/** Pivot the element rotates around (= center of its local rect). */
+export function elementCenter(el: BoardElement): Point {
+  const r = elementLocalRect(el);
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+
+/** The element's 4 corners in world coords, with rotation applied. */
+export function elementCorners(el: BoardElement): Point[] {
+  const r = elementLocalRect(el);
+  const c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  return [
+    rotatePointDeg({ x: r.x, y: r.y }, c, el.rotation),
+    rotatePointDeg({ x: r.x + r.width, y: r.y }, c, el.rotation),
+    rotatePointDeg({ x: r.x + r.width, y: r.y + r.height }, c, el.rotation),
+    rotatePointDeg({ x: r.x, y: r.y + r.height }, c, el.rotation),
+  ];
+}
+
+/** Axis-aligned bounds of the rotated element. */
+export function elementBounds(el: BoardElement): Rect {
+  const cs = elementCorners(el);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of cs) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** Union of rotated bounds — the selection bounding box. */
+export function unionBounds(els: BoardElement[]): Rect {
+  if (els.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const el of els) {
+    const b = elementBounds(el);
+    minX = Math.min(minX, b.x);
+    maxX = Math.max(maxX, b.x + b.width);
+    minY = Math.min(minY, b.y);
+    maxY = Math.max(maxY, b.y + b.height);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** Scale a point away from an anchor by per-axis factors. */
+export function scalePoint(p: Point, anchor: Point, sx: number, sy: number): Point {
+  return { x: anchor.x + (p.x - anchor.x) * sx, y: anchor.y + (p.y - anchor.y) * sy };
+}
+
+/** Marquee (AABB) vs element (rotated) intersection test. */
+export function marqueeIntersects(el: BoardElement, marquee: Rect): boolean {
+  const b = elementBounds(el);
+  const sep =
+    b.x > marquee.x + marquee.width ||
+    b.x + b.width < marquee.x ||
+    b.y > marquee.y + marquee.height ||
+    b.y + b.height < marquee.y;
+  if (sep) return false;
+  // Cheap approximate: AABB overlap of rotated bounds is good enough for
+  // marquee selection (exact OBB tests are not worth it here).
+  return true;
+}
+
+/**
+ * Given the drag start bounds and the current pointer, compute the resize
+ * factors and the fixed anchor corner for a handle drag.
+ */
+export function resizeDrag(
+  bounds: Rect,
+  handle: HandleId,
+  pointer: Point,
+  keepRatio: boolean
+): { anchor: Point; sx: number; sy: number } {
+  const left = bounds.x;
+  const right = bounds.x + bounds.width;
+  const top = bounds.y;
+  const bottom = bounds.y + bounds.height;
+  const w = Math.max(bounds.width, 1);
+  const h = Math.max(bounds.height, 1);
+
+  const anchor: Point = {
+    x: handle.includes("w") ? right : handle.includes("e") ? left : (left + right) / 2,
+    y: handle.includes("n") ? bottom : handle.includes("s") ? top : (top + bottom) / 2,
+  };
+
+  let sx = 1;
+  let sy = 1;
+  if (handle.includes("w") || handle.includes("e")) {
+    sx = Math.abs(pointer.x - anchor.x) / w;
+  }
+  if (handle.includes("n") || handle.includes("s")) {
+    sy = Math.abs(pointer.y - anchor.y) / h;
+  }
+  if (keepRatio) {
+    const s = Math.max(sx, sy, 0.02);
+    // Edge handles only scale one axis; keep the other at 1.
+    sx = handle === "n" || handle === "s" ? 1 : s;
+    sy = handle === "e" || handle === "w" ? 1 : s;
+  }
+  sx = Math.max(sx, 0.02);
+  sy = Math.max(sy, 0.02);
+  return { anchor, sx, sy };
+}
+
+/** Patch that translates an element by (dx, dy). */
+export function translatePatch(
+  el: BoardElement,
+  dx: number,
+  dy: number
+): Partial<BoardElement> {
+  if (el.points) {
+    const pts = el.points.slice();
+    for (let i = 0; i < pts.length; i += 2) {
+      pts[i] += dx;
+      pts[i + 1] += dy;
+    }
+    return { points: pts };
+  }
+  return { x: el.x + dx, y: el.y + dy };
+}
+
+/** Patch that scales an element around a fixed anchor by (sx, sy). */
+export function scalePatch(
+  el: BoardElement,
+  anchor: Point,
+  sx: number,
+  sy: number
+): Partial<BoardElement> {
+  if (el.points) {
+    const pts = el.points.slice();
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = scalePoint({ x: pts[i], y: pts[i + 1] }, anchor, sx, sy);
+      pts[i] = p.x;
+      pts[i + 1] = p.y;
+    }
+    return { points: pts };
+  }
+  const top = scalePoint({ x: el.x, y: el.y }, anchor, sx, sy);
+  return {
+    x: top.x,
+    y: top.y,
+    width: Math.max(el.width * sx, 1),
+    height: Math.max(el.height * sy, 1),
+  };
+}
+
+/**
+ * Patch that rigidly rotates an element around a pivot by deg degrees.
+ * Points-based elements rotate their points; shapes move their center along
+ * the arc and advance `rotation` (Konva spins shapes around their center).
+ */
+export function rotatePatch(
+  el: BoardElement,
+  pivot: Point,
+  deg: number
+): Partial<BoardElement> {
+  if (el.points) {
+    const pts = el.points.slice();
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = rotatePointDeg({ x: pts[i], y: pts[i + 1] }, pivot, deg);
+      pts[i] = p.x;
+      pts[i + 1] = p.y;
+    }
+    // Points already carry the rotation; don't double-spin via `rotation`.
+    return { points: pts };
+  }
+  const center = rotatePointDeg(
+    { x: el.x + el.width / 2, y: el.y + el.height / 2 },
+    pivot,
+    deg
+  );
+  return {
+    x: center.x - el.width / 2,
+    y: center.y - el.height / 2,
+    rotation: el.rotation + deg,
+  };
+}

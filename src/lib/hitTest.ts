@@ -1,4 +1,5 @@
 import type { BoardElement } from "@/lib/store/elementStore";
+import { rotatePointDeg, elementCenter } from "@/lib/selection";
 
 export interface Point {
   x: number;
@@ -17,18 +18,22 @@ export function distToSegment(p: Point, a: Point, b: Point): number {
 }
 
 /**
- * Minimal hit test used by the eraser. Shapes use their bounding box,
- * lines/arrows use segment distance, pencil uses its points' bounding box.
- * `tolerance` is in world units (callers scale by zoom).
- * Phase 5 replaces this with the full selection hit-test (rotation-aware).
+ * Rotation-aware hit test used by both the eraser and selection.
+ * The point is mapped into the element's local (unrotated) frame, then
+ * tested: shapes use their bounding box, lines/arrows use segment distance,
+ * pencil uses its points' bounding box. `tolerance` is in world units
+ * (callers scale by zoom).
  */
 export function hitTestElement(el: BoardElement, p: Point, tolerance: number): boolean {
   const pad = tolerance + el.strokeWidth / 2;
+  // Map into local space so rotated elements hit where they're drawn.
+  const local =
+    el.rotation !== 0 ? rotatePointDeg(p, elementCenter(el), -el.rotation) : p;
 
   if (el.points && el.points.length >= 4) {
     if (el.type === "line" || el.type === "arrow") {
       const [x1, y1, x2, y2] = el.points;
-      return distToSegment(p, { x: x1, y: y1 }, { x: x2, y: y2 }) <= pad;
+      return distToSegment(local, { x: x1, y: y1 }, { x: x2, y: y2 }) <= pad;
     }
     // Pencil: bounding box of all points
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -39,15 +44,16 @@ export function hitTestElement(el: BoardElement, p: Point, tolerance: number): b
       maxY = Math.max(maxY, el.points[i + 1]);
     }
     return (
-      p.x >= minX - pad && p.x <= maxX + pad && p.y >= minY - pad && p.y <= maxY + pad
+      local.x >= minX - pad && local.x <= maxX + pad &&
+      local.y >= minY - pad && local.y <= maxY + pad
     );
   }
 
   // Closed shapes: bounding box
   return (
-    p.x >= el.x - pad &&
-    p.x <= el.x + el.width + pad &&
-    p.y >= el.y - pad &&
-    p.y <= el.y + el.height + pad
+    local.x >= el.x - pad &&
+    local.x <= el.x + el.width + pad &&
+    local.y >= el.y - pad &&
+    local.y <= el.y + el.height + pad
   );
 }

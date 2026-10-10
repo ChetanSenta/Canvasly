@@ -15,6 +15,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { deleteSelection, layerAction } from "@/lib/actions";
 
 const toolGroups = [
   [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
@@ -44,6 +45,7 @@ export function TopToolbar() {
   const setActiveTool = useUIStore((s) => s.setActiveTool);
   const setViewport = useUIStore((s) => s.setViewport);
   const clearElements = useElementStore((s) => s.clear);
+  const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
 
   const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
   const handleClearCanvas = () => clearElements();
@@ -129,10 +131,18 @@ export function TopToolbar() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="p-2 min-w-[220px]">
-              {/* Phase 5: layers & selection */}
-              <DropdownMenuItem disabled>Bring to front</DropdownMenuItem>
-              <DropdownMenuItem disabled>Send to back</DropdownMenuItem>
-              <DropdownMenuItem disabled className="text-danger flex justify-between">
+              {/* Layers & selection (shared with context menu via lib/actions) */}
+              <DropdownMenuItem disabled={!hasSelection} onSelect={() => layerAction("front")}>
+                Bring to front
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!hasSelection} onSelect={() => layerAction("back")}>
+                Send to back
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onSelect={deleteSelection}
+                className="text-danger flex justify-between"
+              >
                 Delete selection <span>Del</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />

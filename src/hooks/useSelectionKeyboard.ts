@@ -1,0 +1,69 @@
+"use client";
+
+import { useEffect } from "react";
+import { useUIStore } from "@/lib/store/uiStore";
+import {
+  deleteSelection,
+  copySelection,
+  pasteSelection,
+  duplicateSelection,
+  selectAll,
+  nudgeSelection,
+} from "@/lib/actions";
+
+/**
+ * Selection keyboard shortcuts: arrows nudge (Shift = 10px), Delete/
+ * Backspace, Ctrl+A/C/V/D, Escape deselects. Registered only on the client;
+ * ignores events originating from inputs/textareas.
+ */
+export function useSelectionKeyboard(): void {
+  const setSelectedIds = useUIStore((s) => s.setSelectedIds);
+
+  useEffect(() => {
+    const isMod = (e: KeyboardEvent) => e.ctrlKey || e.metaKey;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+
+      if (isMod(e)) {
+        const key = e.key.toLowerCase();
+        if (key === "a") { e.preventDefault(); selectAll(); return; }
+        if (key === "c") { copySelection(); return; }
+        if (key === "v") { e.preventDefault(); pasteSelection(); return; }
+        if (key === "d") { e.preventDefault(); duplicateSelection(); return; }
+        return;
+      }
+
+      switch (e.key) {
+        case "Delete":
+        case "Backspace":
+          e.preventDefault();
+          deleteSelection();
+          break;
+        case "Escape":
+          setSelectedIds([]);
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          nudgeSelection(e.shiftKey ? -10 : -1, 0);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          nudgeSelection(e.shiftKey ? 10 : 1, 0);
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          nudgeSelection(0, e.shiftKey ? -10 : -1);
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          nudgeSelection(0, e.shiftKey ? 10 : 1);
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [setSelectedIds]);
+}
