@@ -9,6 +9,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { exportPNG, exportSVG, exportJSON, importJSON } from "@/lib/export/export";
+import { toast } from "@/lib/store/toastStore";
 
 interface ExportDialogProps {
   open: boolean;
@@ -20,46 +21,56 @@ const segBase =
 const segActive = "border-border-active bg-surface-active text-text-strong";
 const segInactive = "border-transparent text-text-muted hover:border-border";
 const actionBtn =
-  "w-full h-9 rounded-lg bg-surface-2 border border-border text-sm font-medium text-text-strong hover:bg-surface-active transition-colors";
+  "w-full h-9 rounded-lg bg-surface-2 border border-border text-sm font-medium text-text-strong transition-colors hover:bg-surface-active";
 
 /**
- * Export PNG (1x/2x, white/transparent background), SVG, JSON, and import a
- * JSON board file (Phase 8). Opened from the toolbar More menu.
+ * Export PNG (1x–4x, white/transparent background), SVG, JSON, and import
+ * a JSON board file. Success/failure reports via toasts.
  */
 export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
-  const [scale, setScale] = useState<1 | 2>(2);
+  const [scale, setScale] = useState<1 | 2 | 3 | 4>(2);
   const [transparent, setTransparent] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const guard = (ok: boolean, done: string) => {
-    setStatus(ok ? done : "Nothing to export yet — draw something first.");
+    if (ok) {
+      toast(done, "success");
+      setStatus(null);
+    } else {
+      const msg = "Nothing to export yet — draw something first.";
+      setStatus(msg);
+      toast(msg, "error");
+    }
   };
 
   const handleImport = async (file: File | undefined) => {
     if (!file) return;
     try {
       const count = await importJSON(file);
-      setStatus(`Imported ${count} element${count === 1 ? "" : "s"}.`);
+      toast(`Imported ${count} element${count === 1 ? "" : "s"}`, "success");
+      setStatus(null);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Import failed.");
+      const msg = err instanceof Error ? err.message : "Import failed.";
+      setStatus(msg);
+      toast(msg, "error");
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) setStatus(null); onOpenChange(o); }}>
-      <DialogContent className="bg-surface border-border text-text-strong max-w-md gap-5">
+      <DialogContent className="max-h-[85vh] max-w-md gap-5 overflow-y-auto" aria-describedby="export-desc">
         <DialogHeader>
           <DialogTitle>Export &amp; import</DialogTitle>
-          <DialogDescription className="text-text-muted">
+          <DialogDescription id="export-desc" className="text-text-muted">
             Exports the selection, or the whole board when nothing is selected.
           </DialogDescription>
         </DialogHeader>
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold text-text-strong tracking-wide uppercase">PNG image</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-strong">PNG image</h3>
           <div className="flex gap-2">
-            {([1, 2] as const).map((s) => (
+            {([1, 2, 3, 4] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => setScale(s)}
@@ -92,7 +103,7 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold text-text-strong tracking-wide uppercase">Vector &amp; data</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-strong">Vector &amp; data</h3>
           <button className={actionBtn} onClick={() => guard(exportSVG(), "SVG downloaded.")}>
             Download SVG
           </button>
@@ -114,7 +125,7 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
           />
         </section>
 
-        <p aria-live="polite" className="text-xs text-text-muted min-h-4">
+        <p aria-live="polite" className="min-h-4 text-xs text-text-muted">
           {status}
         </p>
       </DialogContent>

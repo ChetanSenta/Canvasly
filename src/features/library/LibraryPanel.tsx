@@ -69,7 +69,7 @@ export function LibraryPanel({
 
   return (
     <aside
-      className="fixed right-4 top-20 z-40 flex h-[min(35rem,calc(100vh-6rem))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[1.5rem] border border-border bg-surface text-text-strong shadow-lg"
+      className="fixed right-4 top-20 z-panel flex h-[min(35rem,calc(100vh-6rem))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-border bg-surface text-text-strong shadow-panel"
     >
       <header className="flex items-start justify-between border-b border-border px-5 pb-3 pt-4">
         <div className="min-w-0">

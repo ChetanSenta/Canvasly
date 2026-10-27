@@ -188,7 +188,7 @@ export function LaserLayer() {
   return (
     <canvas
       ref={canvasRef}
-      className="absolute inset-0 z-40 pointer-events-none"
+      className="pointer-events-none absolute inset-0 z-overlay"
       aria-hidden="true"
     />
   );

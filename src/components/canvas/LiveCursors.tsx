@@ -18,7 +18,7 @@ export function LiveCursors() {
   if (cursors.length === 0) return null;
 
   return (
-    <div className="absolute inset-0 z-40 pointer-events-none overflow-hidden">
+    <div className="pointer-events-none absolute inset-0 z-overlay overflow-hidden">
       {cursors.map((p) => {
         const cursor = p.cursor;
         if (!cursor) return null;

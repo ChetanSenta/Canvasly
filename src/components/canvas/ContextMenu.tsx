@@ -88,7 +88,7 @@ export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
       ref={ref}
       role="menu"
       aria-label="Context menu"
-      className="fixed z-[100] w-52 bg-surface border border-border shadow-lg rounded-xl p-1.5 text-sm"
+      className="fixed z-menu w-52 rounded-2xl border border-border bg-surface p-1.5 text-sm shadow-menu"
       style={style}
     >
       {items.map((item, i) =>

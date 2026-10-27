@@ -91,7 +91,8 @@ function compositeOnBackground(
 }
 
 export interface PngOptions {
-  scale: 1 | 2;
+  /** Output pixels per world unit; output is capped at MAX_EXPORT_DIM. */
+  scale: 1 | 2 | 3 | 4;
   transparent: boolean;
 }
 
