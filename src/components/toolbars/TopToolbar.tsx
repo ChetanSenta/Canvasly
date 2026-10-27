@@ -5,7 +5,8 @@ import { useElementStore } from "@/lib/store/elementStore";
 import {
   MousePointer2, Hand, WandSparkles, Square, Diamond, Circle,
   MoveRight, Minus, Pencil, Eraser, Type, Image as ImageIcon,
-  Sparkles, MoreHorizontal, Component, SlidersHorizontal
+  Sparkles, MoreHorizontal, Component, SlidersHorizontal, Keyboard,
+  Command as CommandIcon, Moon, Sun,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -24,8 +25,8 @@ import { useRoomStore } from "@/lib/store/roomStore";
 const toolGroups = [
   [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
   [
-    { id: "hand", icon: Hand, hotkey: "H", label: "Hand" },
-    { id: "laser", icon: WandSparkles, hotkey: "K", label: "Laser" }
+    { id: "hand", icon: Hand, hotkey: "H", label: "Hand (pan)" },
+    { id: "laser", icon: WandSparkles, hotkey: "K", label: "Laser pointer" }
   ],
   [
     { id: "rectangle", icon: Square, hotkey: "R", label: "Rectangle" },
@@ -44,7 +45,31 @@ const toolGroups = [
   ]
 ] as const;
 
-export function TopToolbar() {
+/** Tooltip with the tool name + a subtle keyboard-shortcut badge. */
+function HintedTooltip({ label, hotkey, children }: {
+  label: string;
+  hotkey?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={8} className="flex items-center gap-2">
+        <span>{label}</span>
+        {hotkey && (
+          <kbd className="rounded bg-surface-2 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-text-muted">
+            {hotkey}
+          </kbd>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function TopToolbar({ onShowShortcuts, onShowPalette }: {
+  onShowShortcuts?: () => void;
+  onShowPalette?: () => void;
+}) {
   const activeTool = useUIStore((s) => s.activeTool);
   const setActiveTool = useUIStore((s) => s.setActiveTool);
   const setViewport = useUIStore((s) => s.setViewport);
@@ -87,105 +112,88 @@ export function TopToolbar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [setActiveTool]);
 
+  const iconBtn = "flex h-9 w-9 items-center justify-center rounded-lg transition-colors";
+  const inactiveBtn = "text-text-muted hover:bg-surface-2 hover:text-text-strong";
+  const activeBtn = "bg-surface-active text-text-strong";
+
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2">
-      <div className="flex items-center bg-surface border border-border shadow-md rounded-xl p-1 gap-1">
+    <div className="absolute inset-x-0 top-4 z-toolbar flex flex-col items-center gap-2 px-2 max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:gap-1 max-md:px-0">
+      <div className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 shadow-toolbar max-md:mx-2 max-md:justify-start">
         <TooltipProvider delayDuration={200}>
           {toolGroups.map((group, gIdx) => (
-            <div key={gIdx} className="flex items-center gap-1">
+            <div key={gIdx} className="flex shrink-0 items-center gap-1">
               {group.map((tool) => {
                 const Icon = tool.icon;
                 const isActive = activeTool === tool.id;
                 return (
-                  <Tooltip key={tool.id}>
-                    <TooltipTrigger asChild>
-                      <button
-                        onClick={() => setActiveTool(tool.id as ToolType)}
-                        aria-label={`${tool.label} (${tool.hotkey})`}
-                        aria-pressed={isActive}
-                        className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors relative ${
-                          isActive
-                            ? "bg-surface-active text-text-strong"
-                            : "text-text-muted hover:bg-surface-2 hover:text-text-strong"
-                        }`}
-                      >
-                        <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 2} />
-                        <span className="absolute bottom-[2px] right-[4px] text-[8px] font-semibold opacity-70">
-                          {tool.hotkey}
-                        </span>
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={13}>
-                      <span className="text-xs">{tool.label} &mdash; {tool.hotkey}</span>
-                    </TooltipContent>
-                  </Tooltip>
+                  <HintedTooltip key={tool.id} label={tool.label} hotkey={tool.hotkey}>
+                    <button
+                      onClick={() => setActiveTool(tool.id as ToolType)}
+                      aria-label={`${tool.label} (${tool.hotkey})`}
+                      aria-pressed={isActive}
+                      className={`${iconBtn} relative shrink-0 ${isActive ? activeBtn : inactiveBtn}`}
+                    >
+                      <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+                    </button>
+                  </HintedTooltip>
                 );
               })}
-              {gIdx < toolGroups.length - 1 && <div className="w-px h-6 bg-border mx-1" />}
+              {gIdx < toolGroups.length - 1 && <div className="mx-1 h-6 w-px shrink-0 bg-border" aria-hidden />}
             </div>
           ))}
 
-          <div className="w-px h-6 bg-border mx-1" />
+          <div className="mx-1 h-6 w-px shrink-0 bg-border" aria-hidden />
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => setLibraryPanel({
-                  open: !(libraryOpen && libraryTab === "components"),
-                  tab: "components",
-                })}
-                aria-label="Developer components"
-                aria-pressed={libraryOpen && libraryTab === "components"}
-                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${
-                  libraryOpen && libraryTab === "components"
-                    ? "bg-surface-active text-text-strong"
-                    : "text-text-muted hover:bg-surface-2 hover:text-text-strong"
-                }`}
-              >
-                <Component className="w-5 h-5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={13}>
-              <span className="text-xs">Developer components</span>
-            </TooltipContent>
-          </Tooltip>
+          <HintedTooltip label="Developer components">
+            <button
+              onClick={() => setLibraryPanel({
+                open: !(libraryOpen && libraryTab === "components"),
+                tab: "components",
+              })}
+              aria-label="Developer components"
+              aria-pressed={libraryOpen && libraryTab === "components"}
+              className={`${iconBtn} shrink-0 ${libraryOpen && libraryTab === "components" ? activeBtn : inactiveBtn}`}
+            >
+              <Component className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </HintedTooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => setToolSettingsOpen(!toolSettingsOpen)}
-                aria-label="Tool Settings"
-                aria-pressed={toolSettingsOpen}
-                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${toolSettingsOpen ? "bg-surface-active text-text-strong" : "text-text-muted hover:bg-surface-2 hover:text-text-strong"}`}
-              >
-                <SlidersHorizontal className="w-5 h-5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={13}>
-              <span className="text-xs">Tool Settings (Ctrl/Cmd+.)</span>
-            </TooltipContent>
-          </Tooltip>
+          <HintedTooltip label="Tool settings" hotkey="⌘.">
+            <button
+              onClick={() => setToolSettingsOpen(!toolSettingsOpen)}
+              aria-label="Tool settings"
+              aria-pressed={toolSettingsOpen}
+              className={`${iconBtn} shrink-0 ${toolSettingsOpen ? activeBtn : inactiveBtn}`}
+            >
+              <SlidersHorizontal className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </HintedTooltip>
+
+          <HintedTooltip label="Command palette" hotkey="⌘K">
+            <button
+              onClick={() => onShowPalette?.()}
+              aria-label="Open command palette (Ctrl/Cmd+K)"
+              className={`${iconBtn} shrink-0 ${inactiveBtn}`}
+            >
+              <CommandIcon className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </HintedTooltip>
 
           {/* AI Sparkle */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button disabled aria-label="AI features (coming soon)" className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted opacity-50 cursor-not-allowed">
-                <Sparkles className="w-5 h-5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={13}>
-              <span className="text-xs">Coming soon</span>
-            </TooltipContent>
-          </Tooltip>
+          <HintedTooltip label="AI features — coming soon">
+            <button disabled aria-label="AI features (coming soon)" className={`${iconBtn} shrink-0 cursor-not-allowed text-text-muted opacity-50`}>
+              <Sparkles className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </HintedTooltip>
 
           {/* More (...) menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button aria-label="More options" className="w-9 h-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-strong">
-                <MoreHorizontal className="w-5 h-5" />
+              <button aria-label="More options" className={`${iconBtn} shrink-0 ${inactiveBtn}`}>
+                <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={2} />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="p-2 min-w-[220px]">
+            <DropdownMenuContent align="end" className="min-w-[240px] p-2">
               {/* Layers & selection (shared with context menu via lib/actions) */}
               <DropdownMenuItem disabled={!hasSelection} onSelect={() => layerAction("front")}>
                 Bring to front
@@ -203,15 +211,19 @@ export function TopToolbar() {
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={handleResetView}>Reset view</DropdownMenuItem>
               <DropdownMenuItem onSelect={toggleTheme} className="flex justify-between">
-                <span>Dark mode</span>
-                <span className="text-text-muted">
-                  {theme === "dark" ? "On" : "Off"} · ⇧⌘D
+                <span className="flex items-center gap-2">
+                  {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  {theme === "dark" ? "Light mode" : "Dark mode"}
                 </span>
+                <span className="text-text-muted">⇧⌘D</span>
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={handleClearCanvas}
-                className="text-danger font-semibold focus:text-danger focus:bg-danger/10"
-              >
+              <DropdownMenuItem onSelect={() => onShowShortcuts?.()} className="flex justify-between">
+                <span className="flex items-center gap-2">
+                  <Keyboard className="h-4 w-4" /> Keyboard shortcuts
+                </span>
+                <span className="text-text-muted">?</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleClearCanvas} className="text-danger font-semibold focus:text-danger focus:bg-danger/10">
                 Clear canvas…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -233,41 +245,44 @@ export function TopToolbar() {
         </TooltipProvider>
       </div>
 
-      <HintLine />
+      {/* Hint sits under the toolbar on desktop; above it on mobile. */}
+      <div className="max-md:order-first">
+        <HintLine />
+      </div>
+
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
     </div>
   );
 }
 
+/** Per-tool hint shown under the toolbar (above it on mobile). */
 function HintLine() {
   const activeTool = useUIStore((s) => s.activeTool);
 
   let hint = "";
-  switch(activeTool) {
-    case "select": hint = "Click to select, drag to multiple select."; break;
+  switch (activeTool) {
+    case "select": hint = "Click to select · drag to multi-select · double-click a shape to label it"; break;
     case "rectangle":
     case "ellipse":
     case "diamond":
-        hint = `Click and drag to draw a ${activeTool}. Hold Shift for a perfect shape.`;
-        break;
-    case "text": hint = "Click anywhere to add text."; break;
+      hint = `Drag to draw a ${activeTool} · hold Shift for a perfect ${activeTool === "rectangle" ? "square" : activeTool === "ellipse" ? "circle" : "rhombus"} · hold Alt to draw from the center`; break;
+    case "text": hint = "Click anywhere to add text · Esc to finish"; break;
     case "line":
     case "arrow":
-        hint = "Click and drag to draw. Hold Shift to snap to angles.";
-        break;
-    case "pencil": hint = "Click and drag to draw freely."; break;
-    case "eraser": hint = "Click and drag over elements to erase them."; break;
-    case "hand": hint = "Click and drag or press Space to pan the canvas."; break;
-    case "laser": hint = "Hold and drag to point. The trail fades out."; break;
-    case "image": hint = "Click to place an image, or drag & drop a file onto the canvas."; break;
-    case "library": hint = "Drag to size the shape (Shift = square, Alt = from center). Esc cancels."; break;
+      hint = "Drag to draw · hold Shift to snap to angles · drag onto a shape to bind"; break;
+    case "pencil": hint = "Drag to draw freely · release to finish"; break;
+    case "eraser": hint = "Drag over elements to erase them"; break;
+    case "hand": hint = "Drag to pan · or hold Space with any tool · scroll to pan, ⌘scroll to zoom"; break;
+    case "laser": hint = "Drag to point — the trail fades away for everyone"; break;
+    case "image": hint = "Click to place an image, or drag & drop / paste a file onto the canvas"; break;
+    case "library": hint = "Drag to size the shape (Shift = square, Alt = from center) · Esc cancels"; break;
     default: hint = "";
   }
 
   if (!hint) return null;
 
   return (
-    <div className="text-[11px] font-medium text-text-muted tracking-wide">
+    <div className="pointer-events-none max-w-[92vw] truncate rounded-full bg-surface/80 px-3 py-1 text-[11px] font-medium tracking-wide text-text-muted backdrop-blur-sm">
       {hint}
     </div>
   );
