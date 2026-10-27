@@ -2,8 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
-import { TopToolbar } from "@/components/toolbars/TopToolbar";
-import { PresenceBar } from "@/components/collaboration/PresenceBar";
+import { TopBar } from "@/components/toolbars/TopBar";
 import { LeftPanel } from "@/components/sidebars/LeftPanel";
 import { ZoomHistoryBar } from "@/components/toolbars/ZoomHistoryBar";
 import { LiveCursors } from "@/components/canvas/LiveCursors";
@@ -87,8 +86,7 @@ export function BoardShell({ roomId }: { roomId: string }) {
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-canvas">
       <CanvasStage />
-      <TopToolbar onShowShortcuts={() => setShortcutsOpen(true)} onShowPalette={() => setPaletteOpen(true)} />
-      <PresenceBar />
+      <TopBar onShowShortcuts={() => setShortcutsOpen(true)} onShowPalette={() => setPaletteOpen(true)} />
       <EmptyState />
       <LeftPanel />
       <ZoomHistoryBar />
