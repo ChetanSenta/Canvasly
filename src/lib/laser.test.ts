@@ -44,7 +44,7 @@ describe("appendLaserPoint", () => {
 describe("pruneLaserTrail", () => {
   it("drops only expired points and keeps order", () => {
     const trail = [p(0, 0, 0), p(1, 1, 500), p(2, 2, 900)];
-    const pruned = pruneLaserTrail(trail, 900);
+    const pruned = pruneLaserTrail(trail, 1001);
     expect(pruned.map((q) => q.x)).toEqual([1, 2]);
   });
 

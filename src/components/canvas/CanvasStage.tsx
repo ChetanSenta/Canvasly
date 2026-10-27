@@ -8,7 +8,15 @@ import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { screenToWorld, zoomAroundPoint, MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
 import { elementCenter, unionBounds } from "@/lib/selection";
-import { drawShapeRough, drawPencil, measureText, TEXT_LINE_HEIGHT } from "@/lib/render";
+import {
+  drawShapeRough, drawPencil, drawShapePathRough, drawArrowWithCaps,
+  needsCapArrow, measureText, TEXT_LINE_HEIGHT,
+} from "@/lib/render";
+import { drawText, arrowLabelBox } from "@/features/library/render";
+import { libraryAdapter, fromLib } from "@/features/library/adapter";
+import { ShapeDrawController, useLibraryDrop } from "@/features/library/insert";
+import type { LibElement } from "@/features/library/types";
+import { useThemeStore } from "@/lib/store/themeStore";
 import { hitTestElement } from "@/lib/hitTest";
 import { useSelectInteraction } from "@/hooks/useSelectInteraction";
 import { useSelectionKeyboard } from "@/hooks/useSelectionKeyboard";
@@ -18,7 +26,12 @@ import { TextEditor } from "./TextEditor";
 import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
 import { createImageElement, isImageFile } from "@/lib/image";
-import { appendLocalLaserPoint, beginLocalLaser, endLocalLaser } from "@/lib/laser";
+import {
+  appendLocalLaserPoint,
+  beginLocalLaser,
+  clearLocalLaser,
+  endLocalLaser,
+} from "@/lib/laser";
 import { expandGroupSelection } from "@/lib/groups";
 import { viewportWorldRect, isElementVisible } from "@/lib/culling";
 import { ImageNode } from "./ImageNode";
@@ -53,6 +66,9 @@ function ElementNode({
 }) {
   const opacity = dimmed ? el.opacity * 0.3 : el.opacity;
   const cullProps = { visible: !hidden, culled: hidden === true };
+  // Label chips on library arrows need a theme-aware background.
+  const theme = useThemeStore((s) => s.theme);
+  const labelBg = theme === "dark" ? "#121212" : "#faf9f6";
 
   // Wrap sceneFunc-drawn nodes (roughjs shapes, pencil) in a rotation
   // transform around the element's center.
@@ -73,6 +89,30 @@ function ElementNode({
   // Closed shapes render through roughjs into Konva's scene context.
   if (el.type === "rectangle" || el.type === "diamond" || el.type === "ellipse") {
     const draw = (ctx: Context) => drawShapeRough(ctx, el);
+    return (
+      <KonvaShape
+        sceneFunc={withRotation ? withRotation(draw) : draw}
+        opacity={opacity}
+        listening={false}
+        {...cullProps}
+      />
+    );
+  }
+
+  // Library shapes: registry SVG path through roughjs + optional centered label.
+  if (el.type === "shape") {
+    const draw = (ctx: Context) => {
+      drawShapePathRough(ctx, el);
+      if (el.text) {
+        drawText(ctx._context, el.text, el.x, el.y, el.width, el.height, {
+          fontSize: el.fontSize ?? 16,
+          align: el.labelAlign ?? "center",
+          valign: el.labelValign ?? "middle",
+          textColor: el.labelColor ?? el.stroke,
+          lineHeight: el.labelLineHeight,
+        });
+      }
+    };
     return (
       <KonvaShape
         sceneFunc={withRotation ? withRotation(draw) : draw}
@@ -115,7 +155,20 @@ function ElementNode({
           {...cullProps}
         />
       );
-    case "arrow":
+    case "arrow": {
+      // Library/diagram arrows (caps, elbow polylines, labels) render through
+      // the custom scene func; plain two-point arrows keep the native node.
+      if (needsCapArrow(el)) {
+        const draw = (ctx: Context) => drawArrowWithCaps(ctx, el, { labelBg });
+        return (
+          <KonvaShape
+            sceneFunc={withRotation ? withRotation(draw) : draw}
+            opacity={opacity}
+            listening={false}
+            {...cullProps}
+          />
+        );
+      }
       return (
         <Arrow
           points={el.points ?? []}
@@ -132,6 +185,7 @@ function ElementNode({
           {...cullProps}
         />
       );
+    }
     case "pencil": {
       const draw = (ctx: Context) => drawPencil(ctx, el);
       return (
@@ -184,8 +238,15 @@ export function CanvasStage() {
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
   const isErasingRef = useRef(false);
   const isLaseringRef = useRef(false);
+  const laserPointerIdRef = useRef<number | null>(null);
   const eraseSetRef = useRef<Set<string>>(new Set());
   const [eraseSet, setEraseSet] = useState<Set<string>>(new Set());
+
+  // ---- Shape library draw (drag-to-size) ----
+  const libraryShape = useUIStore((s) => s.libraryShape);
+  const shapeCtlRef = useRef<ShapeDrawController | null>(null);
+  const isShapeDrawingRef = useRef(false);
+  const [shapeDraft, setShapeDraft] = useState<LibElement | null>(null);
 
   // ---- Remote cursor broadcast (Phase 9) ----
   // Throttled (~25 Hz) with a trailing send so the final position lands even
@@ -231,6 +292,17 @@ export function CanvasStage() {
     };
   }, []);
 
+  // Laser strokes are transient and disappear when another tool is selected.
+  useEffect(() => {
+    if (activeTool !== "laser") {
+      isLaseringRef.current = false;
+      laserPointerIdRef.current = null;
+      endLocalLaser();
+      clearLocalLaser();
+      setLocalCursor(null);
+    }
+  }, [activeTool]);
+
   // ---- Image insertion (Phase 11) ----
   const imageInputRef = useRef<HTMLInputElement>(null);
   const insertAtRef = useRef<{ x: number; y: number } | null>(null);
@@ -267,6 +339,17 @@ export function CanvasStage() {
     return () => window.removeEventListener("paste", onPaste);
   }, [insertImageFile, stageCenterWorld]);
 
+  // ---- Shape library drops (drag a card from the panel onto the canvas) ----
+  const toContainerWorld = useCallback((clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    return screenToWorld(
+      clientX - (rect?.left ?? 0),
+      clientY - (rect?.top ?? 0),
+      useUIStore.getState().viewport
+    );
+  }, []);
+  useLibraryDrop(containerRef, libraryAdapter, toContainerWorld);
+
   // ---- Text editing (Phase 7) ----
   // editingTextId points at either an in-progress draft or an existing text
   // element. The ref mirrors state so commit is idempotent even when blur and
@@ -302,8 +385,9 @@ export function CanvasStage() {
       return false; // empty draft discarded — keep the text tool active
     }
     // Editing an existing element: drop it if the text was emptied.
+    // (Only plain text elements disappear; shapes/arrows keep their geometry.)
     const el = store.elements.find((e) => e.id === id);
-    if (el && !(el.text ?? "").trim()) {
+    if (el && el.type === "text" && !(el.text ?? "").trim()) {
       store.deleteElements([id]);
       useUIStore.getState().setSelectedIds(
         useUIStore.getState().selectedIds.filter((s) => s !== id)
@@ -324,6 +408,12 @@ export function CanvasStage() {
     } else {
       const el = store.elements.find((e) => e.id === id);
       if (!el) return;
+      // Shape labels & arrow labels live inside fixed geometry — only the
+      // text changes (no resize like standalone text elements).
+      if (el.type === "shape" || el.type === "arrow" || el.type === "line") {
+        store.updateElements([{ id, patch: { text } }]);
+        return;
+      }
       const m = measureText(text, el.fontSize ?? 20, el.fontFamily ?? "Inter");
       store.updateElements([{ id, patch: { text, width: m.width, height: m.height } }]);
     }
@@ -400,7 +490,15 @@ export function CanvasStage() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === "Space" && !e.repeat) setIsSpacePressed(true);
       if (e.key === "Escape") {
-        // Cancel in-progress draft or erase
+        // Cancel in-progress draft, library shape draw, or erase
+        if (isShapeDrawingRef.current) {
+          isShapeDrawingRef.current = false;
+          shapeCtlRef.current?.cancel();
+          shapeCtlRef.current = null;
+          setShapeDraft(null);
+          useUIStore.getState().setActiveTool("select");
+          useUIStore.getState().setLibraryShape(null);
+        }
         if (isDrawingRef.current) {
           isDrawingRef.current = false;
           drawStartRef.current = null;
@@ -410,6 +508,13 @@ export function CanvasStage() {
           isErasingRef.current = false;
           eraseSetRef.current = new Set();
           setEraseSet(new Set());
+        }
+        if (isLaseringRef.current || useUIStore.getState().activeTool === "laser") {
+          isLaseringRef.current = false;
+          laserPointerIdRef.current = null;
+          endLocalLaser();
+          clearLocalLaser();
+          setLocalCursor(null);
         }
       }
     };
@@ -463,6 +568,12 @@ export function CanvasStage() {
   } | null>(null);
 
   const abortActiveGesture = () => {
+    if (isShapeDrawingRef.current) {
+      isShapeDrawingRef.current = false;
+      shapeCtlRef.current?.cancel();
+      shapeCtlRef.current = null;
+      setShapeDraft(null);
+    }
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
       drawStartRef.current = null;
@@ -571,9 +682,16 @@ export function CanvasStage() {
       const stage = e.target.getStage();
       const pos = stage?.getPointerPosition();
       if (!pos) return;
+      const pointer = e.evt as PointerEvent;
+      if (typeof pointer.pointerId === "number") {
+        laserPointerIdRef.current = pointer.pointerId;
+        (pointer.currentTarget as Element | null)?.setPointerCapture?.(pointer.pointerId);
+      }
       isLaseringRef.current = true;
       beginLocalLaser();
-      appendLocalLaserPoint(toWorld(pos));
+      const world = toWorld(pos);
+      appendLocalLaserPoint(world);
+      broadcastCursor(world);
       return;
     }
 
@@ -583,6 +701,21 @@ export function CanvasStage() {
       const pos = stage?.getPointerPosition();
       insertAtRef.current = pos ? toWorld(pos) : stageCenterWorld();
       imageInputRef.current?.click();
+      return;
+    }
+
+    // Shape library: drag to size (Shift = square, Alt = from center).
+    // A plain click places the shape at its default size, then the tool
+    // returns to select.
+    if (activeTool === "library" && libraryShape) {
+      const stage = e.target.getStage();
+      const pos = stage?.getPointerPosition();
+      if (!pos) return;
+      const ctl = new ShapeDrawController(libraryAdapter, libraryShape);
+      ctl.begin(toWorld(pos));
+      shapeCtlRef.current = ctl;
+      isShapeDrawingRef.current = true;
+      setShapeDraft(ctl.getDraft());
       return;
     }
 
@@ -656,7 +789,8 @@ export function CanvasStage() {
     }
   };
 
-  // Double-click a text element (select tool) → edit it in place.
+  // Double-click a text element, library shape, or labeled arrow (select tool)
+  // → edit its label in place.
   const handleDblClick = (e: KonvaEventObject<MouseEvent>) => {
     if (activeTool !== "select") return;
     const pos = e.target.getStage()?.getPointerPosition();
@@ -664,8 +798,12 @@ export function CanvasStage() {
     const p = toWorld(pos);
     const tol = 4 / useUIStore.getState().viewport.zoom;
     const els = useElementStore.getState().elements;
+    const editable = (el: BoardElement) =>
+      el.type === "text" ||
+      el.type === "shape" ||
+      ((el.type === "arrow" || el.type === "line") && el.text !== undefined);
     for (let i = els.length - 1; i >= 0; i--) {
-      if (els[i].type === "text" && hitTestElement(els[i], p, tol)) {
+      if (editable(els[i]) && hitTestElement(els[i], p, tol)) {
         useUIStore.getState().setSelectedIds([els[i].id]);
         beginTextEdit(els[i].id);
         return;
@@ -701,6 +839,16 @@ export function CanvasStage() {
     // Erase: accumulate hits (union — nothing un-erases mid-drag)
     if (isErasingRef.current && pos) {
       addErased(collectHits(toWorld(pos)));
+      return;
+    }
+
+    // Shape library draw: resize the draft with the controller (Shift/Alt mods)
+    if (isShapeDrawingRef.current && pos && shapeCtlRef.current) {
+      shapeCtlRef.current.update(toWorld(pos), {
+        shift: e.evt.shiftKey,
+        alt: e.evt.altKey,
+      });
+      setShapeDraft(shapeCtlRef.current.getDraft());
       return;
     }
 
@@ -751,8 +899,24 @@ export function CanvasStage() {
       setEraseSet(new Set());
       if (ids.length > 0) useElementStore.getState().deleteElements(ids);
     }
+    if (isShapeDrawingRef.current) {
+      isShapeDrawingRef.current = false;
+      const ctl = shapeCtlRef.current;
+      shapeCtlRef.current = null;
+      setShapeDraft(null);
+      ctl?.end(); // inserts + selects (one undo step); click = default size
+      useUIStore.getState().setActiveTool("select");
+      useUIStore.getState().setLibraryShape(null);
+      undoManager.stopCapturing();
+      return;
+    }
     if (isLaseringRef.current) {
       isLaseringRef.current = false;
+      const pointer = e.evt as PointerEvent;
+      if (laserPointerIdRef.current !== null) {
+        (pointer.currentTarget as Element | null)?.releasePointerCapture?.(laserPointerIdRef.current);
+      }
+      laserPointerIdRef.current = null;
       endLocalLaser();
       // One final awareness update so peers' trails stop at the last point.
       const stage = e.target.getStage();
@@ -826,7 +990,7 @@ export function CanvasStage() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={(e) => {
-          handlePointerUp(e);
+          if (!isLaseringRef.current) handlePointerUp(e);
           broadcastCursor(null);
         }}
         onDblClick={handleDblClick}
@@ -849,6 +1013,12 @@ export function CanvasStage() {
           {draft && draft.id !== editingTextId && (
             <ElementNode key={draft.id} el={draft} />
           )}
+          {shapeDraft && (
+            <ElementNode
+              key="__library_shape_draft"
+              el={{ ...fromLib(shapeDraft, libraryAdapter.getStyle()), id: "__library_shape_draft" }}
+            />
+          )}
         </Layer>
 
         {/* Helper layer for selection UI (bbox, handles, marquee) */}
@@ -860,21 +1030,56 @@ export function CanvasStage() {
           />
         </Layer>
       </Stage>
-      {editingEl && (
-        <TextEditor
-          key={editingTextId}
-          text={editingEl.text ?? ""}
-          world={{ x: editingEl.x, y: editingEl.y }}
-          width={editingEl.width}
-          height={editingEl.height}
-          fontSize={editingEl.fontSize ?? toolSettings.fontSize}
-          fontFamily={editingEl.fontFamily ?? toolSettings.fontFamily}
-          color={editingEl.stroke}
-          viewport={viewport}
-          onChange={handleTextEditChange}
-          onCommit={commitTextEdit}
-        />
-      )}
+      {editingEl &&
+        (() => {
+          const el = editingEl;
+          const world = { x: el.x, y: el.y };
+          let width = el.width;
+          let height = el.height;
+          let fontSize = el.fontSize ?? toolSettings.fontSize;
+          let color = el.stroke;
+          let align: "left" | "center" = "left";
+          if (el.type === "shape") {
+            // Shape label: centered text inside the shape's own bbox.
+            color = el.labelColor ?? el.stroke;
+            align = el.labelAlign === "left" ? "left" : "center";
+            fontSize = el.fontSize ?? 16;
+          }
+          if (
+            (el.type === "arrow" || el.type === "line") &&
+            (el.points?.length ?? 0) >= 4
+          ) {
+            // Arrow label: overlay the chip at the middle segment.
+            const raw = el.points ?? [];
+            const pts: Array<{ x: number; y: number }> = [];
+            for (let i = 0; i + 1 < raw.length; i += 2) {
+              pts.push({ x: raw[i], y: raw[i + 1] });
+            }
+            const box = arrowLabelBox(pts, el.text ?? "");
+            world.x = box.mx - box.tw / 2;
+            world.y = box.my - box.th / 2;
+            width = box.tw;
+            height = box.th;
+            fontSize = 13;
+            align = "center";
+          }
+          return (
+            <TextEditor
+              key={editingTextId}
+              text={el.text ?? ""}
+              world={world}
+              width={width}
+              height={height}
+              fontSize={fontSize}
+              fontFamily={el.fontFamily ?? toolSettings.fontFamily}
+              color={color}
+              align={align}
+              viewport={viewport}
+              onChange={handleTextEditChange}
+              onCommit={commitTextEdit}
+            />
+          );
+        })()}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

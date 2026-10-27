@@ -3,6 +3,7 @@ import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { translatePatch } from "@/lib/selection";
 import { outermostGroupId, remapGroupIds } from "@/lib/groups";
+import { rerouteBoundBoard } from "@/features/library/adapter";
 import { undoManager } from "@/lib/collab/undo";
 
 /**
@@ -14,12 +15,15 @@ import { undoManager } from "@/lib/collab/undo";
 let clipboard: BoardElement[] = [];
 
 function cloneForInsert(el: BoardElement, offset: number): Omit<BoardElement, "id"> {
-  return {
+  // addElements now preserves ids — clones must mint fresh ones.
+  const rest: Partial<BoardElement> = {
     ...el,
     x: el.x + offset,
     y: el.y + offset,
     points: el.points ? el.points.map((v) => v) : null,
   };
+  delete rest.id;
+  return rest as Omit<BoardElement, "id">;
 }
 
 export function deleteSelection(): void {
@@ -79,7 +83,11 @@ export function nudgeSelection(dx: number, dy: number): void {
   const patches = elements
     .filter((el) => selectedIds.includes(el.id))
     .map((el) => ({ id: el.id, patch: translatePatch(el, dx, dy) }));
-  if (patches.length > 0) useElementStore.getState().updateElements(patches);
+  if (patches.length === 0) return;
+  // Arrows bound to the moved shapes must follow them (same transaction).
+  const moved = new Set(patches.map((p) => p.id));
+  const bound = rerouteBoundBoard(elements, moved, patches);
+  useElementStore.getState().updateElements([...patches, ...bound]);
 }
 
 export type LayerAction = "front" | "back" | "forward" | "backward";

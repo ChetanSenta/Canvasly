@@ -4,7 +4,7 @@ import { replaceDoc, ydoc } from "./doc";
 import { resetUndoManager } from "./undo";
 import { setPersistenceRoom } from "./persistence";
 import { readPresence } from "./presence";
-import { getLocalLaserBroadcast } from "@/lib/laser";
+import { clearLaserTrails, getLocalLaserBroadcast } from "@/lib/laser";
 import { attachElementsObserver } from "@/lib/store/elementStore";
 import { useRoomStore, type LocalUser } from "@/lib/store/roomStore";
 
@@ -89,6 +89,7 @@ export function enterRoom(roomId: string): void {
 /** Leave the current room and tear down everything bound to its doc. */
 export function leaveRoom(): void {
   if (!currentRoom) return;
+  clearLaserTrails();
   const p = provider;
   provider = null;
   currentRoom = null;

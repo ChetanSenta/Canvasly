@@ -14,8 +14,11 @@ export interface PeerPresence {
   user: PresenceUser;
   /** World coords of the remote pointer, or null when not hovering. */
   cursor: { x: number; y: number } | null;
-  /** Latest laser pointer position while the peer is dragging, else null. */
-  laser: { x: number; y: number } | null;
+  /** Recent transient laser points while the peer is dragging, else null. */
+  laser: {
+    points: Array<{ x: number; y: number; t?: number }>;
+    color: string;
+  } | null;
   isSelf: boolean;
 }
 
@@ -28,7 +31,10 @@ export interface AwarenessSnapshot {
 interface AwarenessState {
   user?: PresenceUser;
   cursor?: { x: number; y: number } | null;
-  laser?: { x: number; y: number } | null;
+  laser?: {
+    points: Array<{ x: number; y: number; t?: number }>;
+    color: string;
+  } | null;
 }
 
 /** Peers that announced a user (states without one — e.g. stale — are skipped). */

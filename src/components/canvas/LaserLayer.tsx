@@ -1,109 +1,195 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePresence } from "@/hooks/usePresence";
 import { useUIStore } from "@/lib/store/uiStore";
 import {
   appendRemoteLaserPoint,
+  LASER_COLOR,
   laserPointOpacity,
   readLaserTrails,
+  removeRemoteLaserTrail,
   subscribeLaser,
 } from "@/lib/laser";
 
-interface LaserDot {
-  x: number;
-  y: number;
-  opacity: number;
-  isHead: boolean;
+const MAX_WIDTH = 5;
+const MIN_WIDTH = 0.8;
+
+function drawTrail(
+  ctx: CanvasRenderingContext2D,
+  trail: Array<{ x: number; y: number; t: number }>,
+  color: string,
+  zoom: number,
+  vpX: number,
+  vpY: number,
+  now: number
+): void {
+  const pts = trail
+    .map((p) => ({
+      x: p.x * zoom + vpX,
+      y: p.y * zoom + vpY,
+      o: laserPointOpacity(p, now),
+    }))
+    .filter((p) => p.o > 0);
+  const n = pts.length;
+  if (n === 0) return;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
+
+  // Single point: draw a glowing dot
+  if (n === 1) {
+    ctx.globalAlpha = pts[0].o;
+    ctx.beginPath();
+    ctx.arc(pts[0].x, pts[0].y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  // Segment-by-segment: thick + bright at head, thin + faded at tail
+  let prev = { x: pts[0].x, y: pts[0].y };
+  for (let i = 1; i < n; i++) {
+    const cur = pts[i];
+    const next = pts[i + 1];
+    const mid = next
+      ? { x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2 }
+      : { x: cur.x, y: cur.y };
+
+    const t = i / (n - 1); // 0 = tail, 1 = head
+    ctx.globalAlpha = cur.o;
+    ctx.lineWidth = MIN_WIDTH + (MAX_WIDTH - MIN_WIDTH) * Math.min(t, cur.o);
+
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.quadraticCurveTo(cur.x, cur.y, mid.x, mid.y);
+    ctx.stroke();
+
+    prev = mid;
+  }
+  ctx.restore();
 }
 
-/**
- * Laser pointer trails (bugfix): red dots that follow a dragged pointer and
- * fade out. Overlay only — never eats pointer events. The local trail is fed
- * by CanvasStage's drag; remote trails are fed from awareness via the peer
- * list. All pruning/opacity math happens in the animation loop — render only
- * reads the snapshot state.
- */
+/** Temporary laser overlay; it never enters elements, history, or export. */
 export function LaserLayer() {
   const peers = usePresence();
   const zoom = useUIStore((s) => s.viewport.zoom);
   const vpX = useUIStore((s) => s.viewport.x);
   const vpY = useUIStore((s) => s.viewport.y);
-  const [trails, setTrails] = useState<LaserDot[][]>([]);
 
-  // Remote peers' latest laser positions (awareness) → their trail buffers.
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const activeRef = useRef(false);
+  const startRef = useRef<() => void>(() => {});
+  const viewportRef = useRef({ zoom, vpX, vpY });
+  const lastLaserKeyRef = useRef<Map<number, string>>(new Map());
+
+  // Keep latest viewport in a ref so the draw loop never needs rebuilding
   useEffect(() => {
-    for (const p of peers) {
-      if (p.isSelf || !p.laser) continue;
-      appendRemoteLaserPoint(p.clientId, p.laser);
+    viewportRef.current = { zoom, vpX, vpY };
+    startRef.current(); // redraw trails after pan/zoom
+  }, [zoom, vpX, vpY]);
+
+  // Sync remote peers' laser points (skip duplicates)
+  useEffect(() => {
+    const lastKeys = lastLaserKeyRef.current;
+    const activePeers = new Set<number>();
+
+    for (const peer of peers) {
+      if (peer.isSelf) continue;
+      activePeers.add(peer.clientId);
+      if (!peer.laser) continue;
+
+      const key = JSON.stringify(peer.laser);
+      if (lastKeys.get(peer.clientId) === key) continue;
+      lastKeys.set(peer.clientId, key);
+      appendRemoteLaserPoint(peer.clientId, peer.laser);
+    }
+
+    const { remote } = readLaserTrails();
+    for (const clientId of remote.keys()) {
+      if (!activePeers.has(clientId)) {
+        removeRemoteLaserTrail(clientId);
+        lastKeys.delete(clientId);
+      }
     }
   }, [peers]);
 
-  // Self-stopping animation: re-render every frame while any trail has
-  // points left; idle (and out of rAF) when everything has faded.
+  // Canvas setup + animation loop (runs once)
   useEffect(() => {
-    let raf = 0;
-    let running = false;
-    const loop = () => {
-      const { local, remote } = readLaserTrails();
+    const canvas = canvasRef.current;
+    const container = canvas?.parentElement;
+    if (!canvas || !container) return;
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    resize();
+
+    const draw = () => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const dpr = window.devicePixelRatio || 1;
       const now = performance.now();
-      const all = [local, ...remote.values()];
-      const active = all.some((trail) => trail.length > 0);
-      setTrails(
-        active
-          ? all
-              .filter((trail) => trail.length > 0)
-              .map((trail) =>
-                trail.map((pt, pi) => ({
-                  x: pt.x,
-                  y: pt.y,
-                  opacity: laserPointOpacity(pt, now),
-                  isHead: pi === trail.length - 1,
-                }))
-              )
-          : []
-      );
-      if (active) raf = requestAnimationFrame(loop);
-      else running = false;
+      const { zoom: z, vpX: x, vpY: y } = viewportRef.current;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+
+      const { local, remote } = readLaserTrails(now);
+      drawTrail(ctx, local, LASER_COLOR, z, x, y, now);
+      for (const { points, color } of remote.values()) {
+        drawTrail(ctx, points, color, z, x, y, now);
+      }
+
+      const active =
+        local.length > 0 ||
+        [...remote.values()].some(({ points }) => points.length > 0);
+      if (active) {
+        frameRef.current = requestAnimationFrame(draw);
+      } else {
+        frameRef.current = null;
+        activeRef.current = false;
+      }
     };
+
     const start = () => {
-      if (running) return;
-      running = true;
-      raf = requestAnimationFrame(loop);
+      if (activeRef.current) return;
+      activeRef.current = true;
+      frameRef.current = requestAnimationFrame(draw);
     };
+    startRef.current = start;
+
     const unsubscribe = subscribeLaser(start);
+    start();
+
     return () => {
       unsubscribe();
-      if (raf) cancelAnimationFrame(raf);
-      running = false;
+      observer.disconnect();
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+      activeRef.current = false;
+      startRef.current = () => {};
     };
   }, []);
 
-  if (trails.length === 0) return null;
-
   return (
-    <div className="absolute inset-0 z-40 pointer-events-none overflow-hidden">
-      {trails.map((trail, ti) =>
-        trail.map((dot, pi) => {
-          if (dot.opacity <= 0) return null;
-          const size = dot.isHead ? 14 : 9;
-          return (
-            <div
-              key={`${ti}:${pi}`}
-              className="absolute rounded-full"
-              style={{
-                left: dot.x * zoom + vpX - size / 2,
-                top: dot.y * zoom + vpY - size / 2,
-                width: size,
-                height: size,
-                backgroundColor: dot.isHead ? "#ef4444" : "#f87171",
-                opacity: dot.opacity * 0.9,
-                boxShadow: dot.isHead ? "0 0 12px 2px rgba(239, 68, 68, 0.55)" : undefined,
-              }}
-            />
-          );
-        })
-      )}
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="absolute inset-0 z-40 pointer-events-none"
+      aria-hidden="true"
+    />
   );
 }

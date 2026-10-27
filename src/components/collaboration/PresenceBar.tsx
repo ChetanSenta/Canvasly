@@ -27,9 +27,9 @@ export function PresenceBar() {
   const visible = peers.slice(0, 5);
   const overflow = peers.length - visible.length;
 
-  const copyLink = async () => {
+  const copyRoomCode = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(roomId);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -67,9 +67,9 @@ export function PresenceBar() {
       </div>
 
       <button
-        onClick={() => void copyLink()}
-        aria-label="Copy invite link"
-        title="Copy invite link"
+        onClick={() => void copyRoomCode()}
+        aria-label="Copy room code"
+        title="Copy room code"
         className="w-8 h-8 rounded-full bg-surface border border-border flex items-center justify-center text-text-muted hover:text-text-strong hover:bg-surface-2 transition-colors"
       >
         {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}

@@ -3,9 +3,9 @@
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { useElementStore } from "@/lib/store/elementStore";
 import {
-  MousePointer2, Hand, Orbit, Square, Diamond, Circle,
+  MousePointer2, Hand, WandSparkles, Square, Diamond, Circle,
   MoveRight, Minus, Pencil, Eraser, Type, Image as ImageIcon,
-  Sparkles, MoreHorizontal
+  Sparkles, MoreHorizontal, Component, SlidersHorizontal
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -25,7 +25,7 @@ const toolGroups = [
   [{ id: "select", icon: MousePointer2, hotkey: "V", label: "Select" }],
   [
     { id: "hand", icon: Hand, hotkey: "H", label: "Hand" },
-    { id: "laser", icon: Orbit, hotkey: "K", label: "Laser Pointer" } // Closest to laser
+    { id: "laser", icon: WandSparkles, hotkey: "K", label: "Laser" }
   ],
   [
     { id: "rectangle", icon: Square, hotkey: "R", label: "Rectangle" },
@@ -52,6 +52,11 @@ export function TopToolbar() {
   const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggle);
+  const libraryOpen = useUIStore((s) => s.libraryPanel.open);
+  const setLibraryPanel = useUIStore((s) => s.setLibraryPanel);
+  const libraryTab = useUIStore((s) => s.libraryPanel.tab);
+  const toolSettingsOpen = useUIStore((s) => s.toolSettingsOpen);
+  const setToolSettingsOpen = useUIStore((s) => s.setToolSettingsOpen);
   const [exportOpen, setExportOpen] = useState(false);
   const router = useRouter();
   const roomId = useRoomStore((s) => s.roomId);
@@ -65,6 +70,8 @@ export function TopToolbar() {
       // (Ctrl+Z/A/C/V etc. must not switch tools)
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Shift combos (⇧S/⇧D library hotkeys, ⇧⌘D theme) must not switch tools.
+      if (e.shiftKey) return;
 
       const key = e.key.toUpperCase();
       for (const group of toolGroups) {
@@ -119,6 +126,45 @@ export function TopToolbar() {
           ))}
 
           <div className="w-px h-6 bg-border mx-1" />
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => setLibraryPanel({
+                  open: !(libraryOpen && libraryTab === "components"),
+                  tab: "components",
+                })}
+                aria-label="Developer components"
+                aria-pressed={libraryOpen && libraryTab === "components"}
+                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  libraryOpen && libraryTab === "components"
+                    ? "bg-surface-active text-text-strong"
+                    : "text-text-muted hover:bg-surface-2 hover:text-text-strong"
+                }`}
+              >
+                <Component className="w-5 h-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={13}>
+              <span className="text-xs">Developer components</span>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => setToolSettingsOpen(!toolSettingsOpen)}
+                aria-label="Tool Settings"
+                aria-pressed={toolSettingsOpen}
+                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${toolSettingsOpen ? "bg-surface-active text-text-strong" : "text-text-muted hover:bg-surface-2 hover:text-text-strong"}`}
+              >
+                <SlidersHorizontal className="w-5 h-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={13}>
+              <span className="text-xs">Tool Settings (Ctrl/Cmd+.)</span>
+            </TooltipContent>
+          </Tooltip>
 
           {/* AI Sparkle */}
           <Tooltip>
@@ -212,8 +258,9 @@ function HintLine() {
     case "pencil": hint = "Click and drag to draw freely."; break;
     case "eraser": hint = "Click and drag over elements to erase them."; break;
     case "hand": hint = "Click and drag or press Space to pan the canvas."; break;
-    case "laser": hint = "Click and drag to point. Highlights vanish when you release."; break;
+    case "laser": hint = "Hold and drag to point. The trail fades out."; break;
     case "image": hint = "Click to place an image, or drag & drop a file onto the canvas."; break;
+    case "library": hint = "Drag to size the shape (Shift = square, Alt = from center). Esc cancels."; break;
     default: hint = "";
   }
 

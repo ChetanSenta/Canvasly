@@ -3,6 +3,8 @@ import type { Options } from "roughjs/bin/core";
 import type { Context } from "konva/lib/Context";
 import { getStroke } from "perfect-freehand";
 import type { BoardElement } from "@/lib/store/elementStore";
+import { SHAPE_MAP } from "@/features/library/shapes";
+import { drawCapRaw, drawArrowLabel, dashArray } from "@/features/library/render";
 
 /**
  * Roughjs rendering for closed shapes (rectangle / diamond / ellipse).
@@ -32,11 +34,8 @@ export function roughOptions(el: BoardElement): Options {
           ? [el.strokeWidth, el.strokeWidth * 2]
           : undefined,
     fill: el.fill === "transparent" ? undefined : el.fill,
-    // Sloppiness doubles as fill style: smooth=solid, natural=hachure,
-    // rough=cross-hatch (matches the Smooth/Natural/Rough panel labels).
-    fillStyle:
-      el.sloppiness === 0 ? "solid" : el.sloppiness === 1 ? "hachure" : "cross-hatch",
-    disableMultiStroke: el.sloppiness === 0,
+    // Sloppiness affects only the outline. Filled shapes remain flat and clean.
+    fillStyle: "solid",
   };
 }
 
@@ -133,6 +132,76 @@ export function drawPencil(ctx: Context, el: BoardElement): void {
   raw.closePath();
   raw.fillStyle = el.stroke;
   raw.fill();
+}
+
+/**
+ * Library shapes (features/library): render the registry SVG path through
+ * roughjs so Sloppiness/Fill/Dash/Opacity all behave like native shapes.
+ * The path is generated in local (0..w, 0..h) space and translated into place.
+ */
+export function drawShapePathRough(ctx: Context, el: BoardElement): void {
+  const rc = rough.canvas(ctx._context.canvas);
+  const opts = roughOptions(el);
+  const def = SHAPE_MAP[el.shapeId ?? "rectangle"] ?? SHAPE_MAP.rectangle;
+  if (def.strokeOnly) {
+    // Open paths (e.g. the UML actor) must never be filled.
+    opts.fill = undefined;
+  }
+  const raw = ctx._context;
+  raw.save();
+  raw.translate(el.x, el.y);
+  rc.path(def.path(el.width, el.height), opts);
+  raw.restore();
+}
+
+/** True for arrows that need the custom polyline renderer: library caps,
+ *  elbow routes (more than 2 points), or an inline label. */
+export function needsCapArrow(el: BoardElement): boolean {
+  return (
+    el.startCap !== undefined ||
+    el.endCap !== undefined ||
+    el.startId !== undefined ||
+    (el.points?.length ?? 0) > 4 ||
+    (el.text ?? "") !== ""
+  );
+}
+
+/**
+ * Diagram/library arrows: polyline through every point (elbow routes included),
+ * caps at either end (arrow/triangle/dot/bar/crow), optional label chip.
+ */
+export function drawArrowWithCaps(
+  ctx: Context,
+  el: BoardElement,
+  opts: { labelBg?: string } = {}
+): void {
+  const pts = el.points ?? [];
+  if (pts.length < 4) return;
+  const raw = ctx._context;
+  raw.save();
+  raw.globalAlpha = el.opacity;
+  raw.strokeStyle = el.stroke;
+  raw.lineWidth = el.strokeWidth;
+  raw.lineJoin = "round";
+  raw.lineCap = "round";
+  raw.setLineDash(dashArray(el.strokeStyle, el.strokeWidth));
+  raw.beginPath();
+  raw.moveTo(pts[0], pts[1]);
+  for (let i = 2; i + 1 < pts.length; i += 2) raw.lineTo(pts[i], pts[i + 1]);
+  raw.stroke();
+  raw.setLineDash([]);
+  raw.lineWidth = el.strokeWidth;
+  const size = 8 + el.strokeWidth * 2;
+  const P = (i: number) => ({ x: pts[i], y: pts[i + 1] });
+  if (el.startCap && el.startCap !== "none") drawCapRaw(raw, P(0), P(2), el.startCap, size, el.stroke);
+  const last = pts.length - 2;
+  if (el.endCap && el.endCap !== "none") drawCapRaw(raw, P(last), P(last - 2), el.endCap, size, el.stroke);
+  if (el.text) {
+    const all: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i + 1 < pts.length; i += 2) all.push(P(i));
+    drawArrowLabel(raw, el.text, all, opts.labelBg ?? "#ffffff");
+  }
+  raw.restore();
 }
 
 /** Line-height multiplier shared by Konva Text, the textarea editor, and measurement. */

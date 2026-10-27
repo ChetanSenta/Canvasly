@@ -11,8 +11,11 @@ import {
   getPencilOutline,
   roughOptions,
   roundedRectPath,
+  needsCapArrow,
   TEXT_LINE_HEIGHT,
 } from "@/lib/render";
+import { SHAPE_MAP } from "@/features/library/shapes";
+import { wrapLines, arrowLabelBox } from "@/features/library/render";
 import { serializeBoard, parseBoardFile } from "./boardFile";
 
 /**
@@ -225,10 +228,125 @@ function svgText(el: BoardElement): string {
   );
 }
 
+const LABEL_FONT = "ui-sans-serif, system-ui, -apple-system, sans-serif";
+
+/** Offscreen 2D context for measuring/wrapping label text in SVG export. */
+let measureCtx: CanvasRenderingContext2D | null = null;
+function labelMeasureContext(): CanvasRenderingContext2D | null {
+  if (measureCtx) return measureCtx;
+  if (typeof document === "undefined") return null;
+  measureCtx = document.createElement("canvas").getContext("2d");
+  return measureCtx;
+}
+
+/**
+ * SVG for a library shape: registry path through roughjs (translated into
+ * place) + the centered label, mirroring the Konva scene renderer.
+ */
+function svgShape(el: BoardElement, rc: RoughSVG): string {
+  const def = SHAPE_MAP[el.shapeId ?? "rectangle"] ?? SHAPE_MAP.rectangle;
+  const opts = roughOptions(el);
+  if (def.strokeOnly) {
+    opts.fill = undefined;
+  }
+  const node = rc.path(def.path(el.width, el.height), opts);
+  node.setAttribute("transform", `translate(${el.x} ${el.y})`);
+  let label = "";
+  if (el.text) {
+    const fs = el.fontSize ?? 16;
+    const lh = el.labelLineHeight ?? fs * 1.3;
+    let lines = el.text.split("\n");
+    const ctx = labelMeasureContext();
+    if (ctx) {
+      ctx.font = `${fs}px ${LABEL_FONT}`;
+      lines = wrapLines(ctx, el.text, Math.max(10, el.width - 16));
+    }
+    const align = el.labelAlign ?? "center";
+    const px = align === "left" ? el.x + 12 : el.x + el.width / 2;
+    const top = el.labelValign === "top" ? el.y + 8 : el.y + el.height / 2 - (lines.length * lh) / 2;
+    const tspans = lines
+      .map((l, i) => `<tspan x="${px}" dy="${i === 0 ? 0 : lh}">${l === "" ? " " : escapeXml(l)}</tspan>`)
+      .join("");
+    label =
+      `<text x="${px}" y="${top + lh / 2}" fill="${escapeXml(el.labelColor ?? el.stroke)}"` +
+      ` font-size="${fs}" font-family="${LABEL_FONT}"` +
+      ` text-anchor="${align === "left" ? "start" : "middle"}" dominant-baseline="middle" xml:space="preserve">${tspans}</text>`;
+  }
+  return serialize(node) + label;
+}
+
+/** SVG for one arrow cap at `tip`, oriented away from `from` (mirrors drawCapRaw). */
+function svgCap(
+  tip: { x: number; y: number },
+  from: { x: number; y: number },
+  cap: string,
+  s: number,
+  color: string
+): string {
+  const deg = (Math.atan2(tip.y - from.y, tip.x - from.x) * 180) / Math.PI;
+  const g = (inner: string) =>
+    `<g transform="translate(${tip.x} ${tip.y}) rotate(${deg})" stroke="${escapeXml(color)}" stroke-width="2" fill="none">${inner}</g>`;
+  switch (cap) {
+    case "arrow":
+      return g(`<polyline points="${-s},${-s * 0.55} 0,0 ${-s},${s * 0.55}"/>`);
+    case "triangle":
+      return `<g transform="translate(${tip.x} ${tip.y}) rotate(${deg})"><polygon points="${-s},${-s * 0.55} 0,0 ${-s},${s * 0.55}" fill="${escapeXml(color)}"/></g>`;
+    case "dot":
+      return `<g transform="translate(${tip.x} ${tip.y}) rotate(${deg})"><circle cx="${-s * 0.35}" cy="0" r="${s * 0.35}" fill="${escapeXml(color)}"/></g>`;
+    case "bar":
+      return g(
+        `<line x1="${-s * 0.5}" y1="${-s * 0.6}" x2="${-s * 0.5}" y2="${s * 0.6}"/>` +
+          `<line x1="${-s * 0.9}" y1="${-s * 0.6}" x2="${-s * 0.9}" y2="${s * 0.6}"/>`
+      );
+    case "crow":
+      return g(
+        `<line x1="${-s}" y1="0" x2="0" y2="${-s * 0.6}"/>` +
+          `<line x1="${-s}" y1="0" x2="0" y2="0"/>` +
+          `<line x1="${-s}" y1="0" x2="0" y2="${s * 0.6}"/>`
+      );
+    default:
+      return "";
+  }
+}
+
+/** SVG for library/diagram arrows: polyline + caps + label chip. */
+function svgCappedArrow(el: BoardElement): string {
+  const pts = el.points ?? [];
+  if (pts.length < 4) return "";
+  const sw = el.strokeWidth;
+  let dash = "";
+  if (el.strokeStyle === "dashed") dash = ` stroke-dasharray="${sw * 3} ${sw * 2}"`;
+  if (el.strokeStyle === "dotted") dash = ` stroke-dasharray="0.01 ${sw * 2}" stroke-linecap="round"`;
+  let d = `M ${pts[0]} ${pts[1]}`;
+  for (let i = 2; i + 1 < pts.length; i += 2) d += ` L ${pts[i]} ${pts[i + 1]}`;
+  const body =
+    `<path d="${d}" fill="none" stroke="${escapeXml(el.stroke)}" stroke-width="${sw}"` +
+    ` stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+  const P = (i: number) => ({ x: pts[i], y: pts[i + 1] });
+  const size = 8 + sw * 2;
+  let caps = "";
+  if (el.startCap && el.startCap !== "none") caps += svgCap(P(0), P(2), el.startCap, size, el.stroke);
+  const last = pts.length - 2;
+  if (el.endCap && el.endCap !== "none") caps += svgCap(P(last), P(last - 2), el.endCap, size, el.stroke);
+  let label = "";
+  if (el.text) {
+    const all: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i + 1 < pts.length; i += 2) all.push(P(i));
+    const box = arrowLabelBox(all, el.text);
+    label =
+      `<rect x="${box.mx - box.tw / 2}" y="${box.my - box.th / 2}" width="${box.tw}" height="${box.th}" rx="4" fill="#ffffff"/>` +
+      `<text x="${box.mx}" y="${box.my + 1}" fill="#1e293b" font-size="13" font-family="${LABEL_FONT}" text-anchor="middle" dominant-baseline="middle">${escapeXml(el.text)}</text>`;
+  }
+  return body + caps + label;
+}
+
 function svgForElement(el: BoardElement, rc: RoughSVG): string {
   const opts = roughOptions(el);
   let inner: string;
   switch (el.type) {
+    case "shape":
+      inner = svgShape(el, rc);
+      break;
     case "rectangle":
       inner =
         el.edges === "rounded"
@@ -253,7 +371,7 @@ function svgForElement(el: BoardElement, rc: RoughSVG): string {
       break;
     case "line":
     case "arrow":
-      inner = svgLineArrow(el);
+      inner = needsCapArrow(el) ? svgCappedArrow(el) : svgLineArrow(el);
       break;
     case "pencil":
       inner = svgPencil(el);

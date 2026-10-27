@@ -34,6 +34,46 @@ describe("serializeBoard → parseBoardFile roundtrip", () => {
     const parsed = parseBoardFile(serializeBoard(els));
     expect(parsed).toEqual(els);
   });
+
+  it("keeps shape-library fields (shape type, labels, bindings)", () => {
+    const els = [
+      el({
+        id: "s1", type: "shape", shapeId: "hexagon", text: "Hi", fontSize: 18,
+        labelColor: "#ffffff", labelAlign: "left", labelValign: "top", labelLineHeight: 22,
+        sloppiness: 0,
+      }),
+      el({
+        id: "ar1", type: "arrow", points: [0, 0, 100, 50], startId: "s1", endId: "s2",
+        startCap: "crow", endCap: "bar", route: "elbow", sa: "t", sb: "l", fixed: true,
+        text: "1..n",
+      }),
+    ];
+    const parsed = parseBoardFile(serializeBoard(els));
+    expect(parsed).toEqual(els);
+  });
+
+  it("sanitizes invalid library enums and defaults shapeId", () => {
+    const parsed = parseBoardFile(
+      JSON.stringify({
+        version: 1,
+        type: "live-board",
+        elements: [
+          { type: "shape", x: 0, y: 0, width: 10, height: 10, startCap: "nuke", labelAlign: "justified" },
+          { type: "arrow", points: [0, 0, 1, 1], startId: "a".repeat(100), route: "spiral", sa: "z" },
+        ],
+      })
+    );
+    expect(parsed).toHaveLength(2);
+    const shape = parsed[0];
+    expect(shape.type).toBe("shape");
+    expect(shape.shapeId).toBe("rectangle");
+    expect(shape.startCap).toBeUndefined();
+    expect(shape.labelAlign).toBeUndefined();
+    const arrow = parsed[1];
+    expect(arrow.startId).toBeUndefined(); // overlong id dropped
+    expect(arrow.route).toBeUndefined();
+    expect(arrow.sa).toBeUndefined();
+  });
 });
 
 describe("parseBoardFile validation", () => {

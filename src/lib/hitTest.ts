@@ -32,8 +32,13 @@ export function hitTestElement(el: BoardElement, p: Point, tolerance: number): b
 
   if (el.points && el.points.length >= 4) {
     if (el.type === "line" || el.type === "arrow") {
-      const [x1, y1, x2, y2] = el.points;
-      return distToSegment(local, { x: x1, y: y1 }, { x: x2, y: y2 }) <= pad;
+      // Test EVERY segment — library arrows may be elbow polylines (>2 points).
+      for (let i = 0; i + 3 < el.points.length; i += 2) {
+        const a = { x: el.points[i], y: el.points[i + 1] };
+        const b = { x: el.points[i + 2], y: el.points[i + 3] };
+        if (distToSegment(local, a, b) <= pad) return true;
+      }
+      return false;
     }
     // Pencil: bounding box of all points
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

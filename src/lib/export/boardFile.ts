@@ -15,11 +15,14 @@ export interface BoardFile {
 }
 
 const VALID_TYPES = new Set<ElementType>([
-  "rectangle", "diamond", "ellipse", "line", "arrow", "pencil", "text", "image",
+  "rectangle", "diamond", "ellipse", "line", "arrow", "pencil", "text", "image", "shape",
 ]);
 const VALID_STROKE_STYLES = new Set(["solid", "dashed", "dotted"]);
 const VALID_EDGES = new Set(["straight", "rounded"]);
 const VALID_SLOPPINESS = new Set([0, 1, 2]);
+const VALID_CAPS = new Set(["none", "arrow", "triangle", "dot", "bar", "crow"]);
+const VALID_SIDES = new Set(["t", "r", "b", "l"]);
+const VALID_ROUTES = new Set(["straight", "elbow"]);
 
 export function serializeBoard(elements: BoardElement[]): string {
   const payload: BoardFile = { version: 1, type: "live-board", elements };
@@ -88,6 +91,39 @@ function sanitizeElement(raw: unknown): BoardElement | null {
     // An image without a decodable data-URL payload is hopeless — drop it.
     if (!isValidImageSrc(o.src)) return null;
     el.src = o.src;
+  }
+  // ---- Shape library fields (features/library) ----
+  if (o.type === "shape") {
+    el.shapeId = str(o.shapeId, "rectangle").slice(0, 40);
+  }
+  if (o.type === "shape" || o.type === "arrow" || o.type === "line") {
+    if (typeof o.text === "string") el.text = o.text;
+    if (typeof o.fontSize === "number" && Number.isFinite(o.fontSize)) {
+      el.fontSize = Math.max(6, o.fontSize);
+    }
+    if (typeof o.fontFamily === "string") el.fontFamily = o.fontFamily;
+  }
+  if (o.type === "shape") {
+    if (typeof o.labelColor === "string") el.labelColor = o.labelColor;
+    if (o.labelAlign === "left" || o.labelAlign === "center") el.labelAlign = o.labelAlign;
+    if (o.labelValign === "top" || o.labelValign === "middle") el.labelValign = o.labelValign;
+    if (typeof o.labelLineHeight === "number" && Number.isFinite(o.labelLineHeight)) {
+      el.labelLineHeight = Math.max(4, o.labelLineHeight);
+    }
+  }
+  if (o.type === "arrow" || o.type === "line") {
+    if (typeof o.startId === "string" && o.startId.length > 0 && o.startId.length <= 64) {
+      el.startId = o.startId;
+    }
+    if (typeof o.endId === "string" && o.endId.length > 0 && o.endId.length <= 64) {
+      el.endId = o.endId;
+    }
+    if (VALID_CAPS.has(String(o.startCap))) el.startCap = o.startCap as BoardElement["startCap"];
+    if (VALID_CAPS.has(String(o.endCap))) el.endCap = o.endCap as BoardElement["endCap"];
+    if (VALID_ROUTES.has(String(o.route))) el.route = o.route as BoardElement["route"];
+    if (VALID_SIDES.has(String(o.sa))) el.sa = o.sa as BoardElement["sa"];
+    if (VALID_SIDES.has(String(o.sb))) el.sb = o.sb as BoardElement["sb"];
+    if (typeof o.fixed === "boolean") el.fixed = o.fixed;
   }
   return el;
 }

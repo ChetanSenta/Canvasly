@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { ydoc, yElements } from "@/lib/collab/doc";
 import { undoManager } from "@/lib/collab/undo";
-import { useUIStore } from "@/lib/store/uiStore";
+import { normalizeSloppiness, useUIStore } from "@/lib/store/uiStore";
 
 export type ElementType =
   | "rectangle"
@@ -12,7 +12,13 @@ export type ElementType =
   | "arrow"
   | "pencil"
   | "text"
-  | "image";
+  | "image"
+  | "shape";
+
+/** Arrow/line end caps used by library shapes & diagram connectors. */
+export type ArrowCap = "none" | "arrow" | "triangle" | "dot" | "bar" | "crow";
+/** Side of a bound shape an arrow attaches to (top/right/bottom/left). */
+export type BindSide = "t" | "r" | "b" | "l";
 
 export interface BoardElement {
   id: string;
@@ -37,10 +43,28 @@ export interface BoardElement {
   // Grouping (Phase 12): ids of groups this element belongs to, outermost
   // last. Empty/absent = ungrouped. Excalidraw-style — no group entities.
   groupIds?: string[];
-  // Text elements only (width/height = measured text bbox):
+  // Text elements (width/height = measured text bbox); `text` also labels
+  // library shapes and diagram connectors.
   text?: string;
   fontSize?: number;
   fontFamily?: string;
+  // Library shapes (features/library): registry id of the SVG path shape.
+  shapeId?: string;
+  // Shape label styling (library shapes with text).
+  labelColor?: string;
+  labelAlign?: "left" | "center";
+  labelValign?: "top" | "middle";
+  labelLineHeight?: number; // px
+  // Bound arrows (library connectors): endpoints referencing shape ids, so
+  // arrows follow their shapes when they move/resize (see rerouteBound).
+  startId?: string;
+  endId?: string;
+  startCap?: ArrowCap;
+  endCap?: ArrowCap;
+  route?: "straight" | "elbow";
+  sa?: BindSide;
+  sb?: BindSide;
+  fixed?: boolean;
   // Image elements only: a data-URL (data:image/...;base64,...) — stored in
   // the Yjs doc so it syncs and persists like any other element.
   src?: string;
@@ -60,8 +84,10 @@ interface ElementState {
   updateElements: (patches: Array<{ id: string; patch: Partial<BoardElement> }>) => void;
   /** Reorder selected ids: to front/back or by one step forward/backward. */
   reorderElements: (ids: string[], mode: "front" | "back" | "forward" | "backward") => void;
-  /** Insert elements (paste/duplicate) in one transaction; returns new ids. */
-  addElements: (els: Array<Omit<BoardElement, "id">>) => string[];
+  /** Insert elements (paste/duplicate/library) in one transaction; returns
+   *  new ids. Elements may carry a pre-assigned `id` (library inserts keep
+   *  module-generated ids so bound-arrow references stay valid). */
+  addElements: (els: Array<Omit<BoardElement, "id"> & { id?: string }>) => string[];
 }
 
 function isMeaningful(draft: BoardElement): boolean {
@@ -99,7 +125,8 @@ export const useElementStore = create<ElementState>((set) => ({
       return null;
     }
     // Single transaction — the UndoManager captures exactly this as one step.
-    ydoc.transact(() => yElements.push([draft]), "commit");
+    const committed = { ...draft, sloppiness: normalizeSloppiness(draft.sloppiness) };
+    ydoc.transact(() => yElements.push([committed]), "commit");
     undoManager.stopCapturing(); // next shape starts a new undo step
     set({ draft: null });
     return draft.id;
@@ -115,12 +142,22 @@ export const useElementStore = create<ElementState>((set) => ({
   },
 
   // Batch delete in ONE transaction — a whole eraser drag = one undo step.
+  // Deleting a shape also deletes arrows bound to it (no dangling connectors).
   deleteElements: (ids) => {
     if (ids.length === 0) return;
     const toDelete = new Set(ids);
     ydoc.transact(() => {
+      const current = yElements.toArray();
+      // Cascade: bound arrows of removed shapes go too (one-way: deleting an
+      // arrow never deletes the shapes it connects).
+      for (const el of current) {
+        if (el.type !== "arrow" && el.type !== "line") continue;
+        if ((el.startId && toDelete.has(el.startId)) || (el.endId && toDelete.has(el.endId))) {
+          toDelete.add(el.id);
+        }
+      }
       const indices: number[] = [];
-      yElements.toArray().forEach((el, i) => {
+      current.forEach((el, i) => {
         if (toDelete.has(el.id)) indices.push(i);
       });
       // Delete back-to-front so indices stay valid.
@@ -194,7 +231,13 @@ export const useElementStore = create<ElementState>((set) => ({
 
   addElements: (els) => {
     if (els.length === 0) return [];
-    const withIds = els.map((el) => ({ ...el, id: nanoid(10) }));
+    // Preserve pre-assigned ids (library inserts); otherwise mint fresh ones
+    // (paste/duplicate must never collide with the originals).
+    const withIds = els.map((el) => ({
+      ...el,
+      id: el.id ?? nanoid(10),
+      sloppiness: normalizeSloppiness(el.sloppiness),
+    }));
     ydoc.transact(() => yElements.push(withIds), "commit");
     undoManager.stopCapturing(); // paste/duplicate = one undo step
     return withIds.map((el) => el.id);

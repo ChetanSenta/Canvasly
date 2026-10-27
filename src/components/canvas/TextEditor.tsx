@@ -13,6 +13,8 @@ interface TextEditorProps {
   fontSize: number;
   fontFamily: string;
   color: string;
+  /** Horizontal text alignment inside the overlay (shapes center their label). */
+  align?: "left" | "center";
   viewport: { x: number; y: number; zoom: number };
   onChange: (text: string) => void;
   onCommit: () => void;
@@ -32,6 +34,7 @@ export function TextEditor({
   fontSize,
   fontFamily,
   color,
+  align = "left",
   viewport,
   onChange,
   onCommit,
@@ -72,6 +75,7 @@ export function TextEditor({
         height: Math.max(height * zoom, scale * TEXT_LINE_HEIGHT) + 4,
         font: `${scale}px/${TEXT_LINE_HEIGHT} ${fontFamily}`,
         color,
+        textAlign: align,
         background: "transparent",
         border: "none",
         outline: "none",

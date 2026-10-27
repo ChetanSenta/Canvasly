@@ -19,6 +19,7 @@ import {
 } from "@/lib/selection";
 import { hitTestElement } from "@/lib/hitTest";
 import { expandGroupSelection } from "@/lib/groups";
+import { rerouteBoundBoard } from "@/features/library/adapter";
 
 const HANDLE_HIT_R = 6; // screen px
 const CLICK_SLOP = 3; // screen px — drag smaller than this counts as click
@@ -201,9 +202,14 @@ export function useSelectInteraction() {
       case "move": {
         const dx = p.x - drag.startPointer.x;
         const dy = p.y - drag.startPointer.y;
-        store.updateElements(
-          drag.snapshot.map((el) => ({ id: el.id, patch: translatePatch(el, dx, dy) }))
-        );
+        const patches = drag.snapshot.map((el) => ({
+          id: el.id,
+          patch: translatePatch(el, dx, dy),
+        }));
+        // Bound arrows follow the moved shapes in the same transaction.
+        const moved = new Set(patches.map((pt) => pt.id));
+        const bound = rerouteBoundBoard(store.elements, moved, patches);
+        store.updateElements([...patches, ...bound]);
         return true;
       }
       case "resize": {
@@ -213,9 +219,13 @@ export function useSelectInteraction() {
           p,
           e.evt.shiftKey
         );
-        store.updateElements(
-          drag.snapshot.map((el) => ({ id: el.id, patch: scalePatch(el, anchor, sx, sy) }))
-        );
+        const patches = drag.snapshot.map((el) => ({
+          id: el.id,
+          patch: scalePatch(el, anchor, sx, sy),
+        }));
+        const moved = new Set(patches.map((pt) => pt.id));
+        const bound = rerouteBoundBoard(store.elements, moved, patches);
+        store.updateElements([...patches, ...bound]);
         return true;
       }
       case "rotate": {
