@@ -13,6 +13,14 @@
   }
 }
 
+/* ============================================================
+   DESIGN TOKENS — single source of truth for the whole UI.
+   Colors are CSS vars remapped per theme in `.dark`; spacing,
+   radius, shadows, z-index and motion live in `@theme inline`
+   so Tailwind generates matching utilities (shadow-panel,
+   z-toolbar, ...). Keep the warm off-white, soft-shadow,
+   rounded look — just consistent.
+   ============================================================ */
 :root {
   /* Canvas and grid */
   --canvas: #faf9f6;
@@ -23,13 +31,13 @@
   --surface-2: #f2efe9;
   --surface-active: #e8e4db;
 
-  /* Borders and text */
+  /* Borders and text (muted text meets 4.5:1 on surface) */
   --border: #e6e2d6;
   --border-strong: #d4cfc1;
   --border-active: #333333;
 
   --text: #4a4742;
-  --text-muted: #8c8983;
+  --text-muted: #6f6b64;
   --text-strong: #2c2a26;
 
   /* App colors */
@@ -38,6 +46,10 @@
   --danger: #db4b4b;
   --success: #2f9e5e;
   --warning: #d98a2b;
+
+  /* Default element stroke — flips to a light color in dark mode
+     (themeStore swaps it when the theme changes if unchanged). */
+  --stroke-default: #1f2937;
 
   /* shadcn/ui overrides mapped to our warm cream theme */
   --background: var(--canvas);
@@ -84,7 +96,7 @@
   --secondary-foreground: #f0f0f0;
 
   --muted: #2c2c2c;
-  --muted-foreground: #a0a0a0;
+  --muted-foreground: #a8a49d;
 
   --destructive: #db4b4b;
   --success: #4ade80;
@@ -100,13 +112,16 @@
   --canvas: #121212;
   --grid: #2a2a2a;
   --text: #e0e0e0;
-  --text-muted: #a0a0a0;
+  --text-muted: #a8a49d;
   --text-strong: #ffffff;
   --border-strong: #444444;
   --border-active: #aaaaaa;
+
+  --stroke-default: #e5e7eb;
 }
 
 @theme inline {
+  /* Color tokens */
   --color-canvas: var(--canvas);
   --color-grid: var(--grid);
   --color-surface: var(--surface);
@@ -140,6 +155,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* Radius scale — one base radius drives every rounded-* step */
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -147,6 +163,24 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Elevation — soft, warm shadows for floating chrome */
+  --shadow-panel: 0 14px 34px -12px rgb(0 0 0 / 0.28), 0 2px 8px -2px rgb(0 0 0 / 0.12);
+  --shadow-toolbar: 0 6px 20px -8px rgb(0 0 0 / 0.24), 0 1px 4px -1px rgb(0 0 0 / 0.1);
+  --shadow-menu: 0 12px 28px -10px rgb(0 0 0 / 0.3), 0 2px 6px -2px rgb(0 0 0 / 0.14);
+
+  /* Z-index scale — one ordering for all floating chrome */
+  --z-canvas: 0;
+  --z-overlay: 30;   /* text editor, live cursors */
+  --z-panel: 50;     /* tool settings, library, presence */
+  --z-toolbar: 60;
+  --z-bottombar: 70; /* zoom/history bar, mobile toolbar */
+  --z-menu: 100;     /* context menu, dropdowns */
+  --z-toast: 200;
+  --z-modal: 300;    /* dialogs, command palette */
+
+  /* Motion — subtle 150–200ms transitions everywhere */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
@@ -156,6 +190,23 @@
   body, html {
     @apply bg-canvas text-text font-sans antialiased;
     overflow: hidden;
+  }
+  /* Visible focus ring on every interactive element (keyboard nav). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Respect reduced motion globally: kill transitions/animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -168,35 +219,26 @@
   background-size: 8px 8px;
   background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
 }
-
-/* Color swatches in the tool settings panel */
-.color-swatch,
-.bg-swatch {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 9999px;
-  border: 2px solid var(--border);
-  cursor: pointer;
-  transition: transform 100ms ease;
-}
-.color-swatch:hover,
-.bg-swatch:hover {
-  transform: scale(1.12);
-  border-color: var(--border-strong);
-}
-.color-swatch.active,
-.bg-swatch.active {
-  border-color: var(--border-active);
-  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--border-active);
+.dark .checkerboard {
+  background-image:
+    linear-gradient(45deg, #3a3a3a 25%, transparent 25%),
+    linear-gradient(-45deg, #3a3a3a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #3a3a3a 75%),
+    linear-gradient(-45deg, transparent 75%, #3a3a3a 75%);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .color-swatch,
-  .bg-swatch {
-    transition: none;
-  }
-  .color-swatch:hover,
-  .bg-swatch:hover {
-    transform: none;
-  }
+/* Skeleton shimmer used by the "joining room" loading state. */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--surface-active) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
 
 export type ToolType =
   | "select"
@@ -85,6 +86,8 @@ interface UIState {
   // Shape library panel visibility + last-open tab.
   libraryPanel: { open: boolean; tab: "shapes" | "diagrams" | "components" };
   toolSettingsOpen: boolean;
+  /** True once the user has drawn/pasted/used a tool — hides the empty state. */
+  hasInteracted: boolean;
 
   // Actions
   setActiveTool: (tool: ToolType) => void;
@@ -94,6 +97,12 @@ interface UIState {
   setLibraryShape: (shapeId: string | null) => void;
   setLibraryPanel: (patch: Partial<UIState["libraryPanel"]>) => void;
   setToolSettingsOpen: (open: boolean) => void;
+  markInteracted: () => void;
+}
+
+/** Zoom is always clamped to 10%–400% wherever it is set. */
+export function clampZoom(zoom: number): number {
+  return Math.min(Math.max(zoom, MIN_ZOOM), MAX_ZOOM);
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -104,6 +113,7 @@ export const useUIStore = create<UIState>((set) => ({
   libraryShape: null,
   libraryPanel: { open: false, tab: "shapes" },
   toolSettingsOpen: initialToolSettingsOpen(),
+  hasInteracted: false,
 
   setActiveTool: (tool) => set({ activeTool: tool }),
   updateToolSettings: (settings) => set((state) => ({
@@ -111,7 +121,11 @@ export const useUIStore = create<UIState>((set) => ({
   })),
   setSelectedIds: (ids) => set({ selectedIds: ids }),
   setViewport: (update) => set((state) => ({
-    viewport: { ...state.viewport, ...update }
+    viewport: {
+      ...state.viewport,
+      ...update,
+      ...(update.zoom !== undefined ? { zoom: clampZoom(update.zoom) } : {}),
+    }
   })),
   setLibraryShape: (shapeId) => set({ libraryShape: shapeId }),
   setLibraryPanel: (patch) => set((state) => ({
@@ -125,4 +139,5 @@ export const useUIStore = create<UIState>((set) => ({
     }
     set({ toolSettingsOpen: open });
   },
+  markInteracted: () => set({ hasInteracted: true }),
 }));

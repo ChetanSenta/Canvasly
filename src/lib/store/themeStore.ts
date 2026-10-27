@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useUIStore, defaultToolSettings } from "./uiStore";
 
 /**
  * Theme (Phase 13): `.dark` class on <html> remaps every design token via
@@ -9,6 +10,25 @@ import { create } from "zustand";
 export type Theme = "light" | "dark";
 
 const STORAGE_KEY = "live-board:theme";
+
+/** The two ends of the default-stroke flip (see --stroke-default). */
+const LIGHT_DEFAULT_STROKE = defaultToolSettings.stroke; // #1f2937
+const DARK_DEFAULT_STROKE = "#e5e7eb";
+
+/**
+ * When the theme changes, a still-default black stroke becomes the light
+ * default (and vice versa) so new drawings stay visible. User-chosen
+ * colors are left alone.
+ */
+function syncDefaultStroke(theme: Theme): void {
+  const ui = useUIStore.getState();
+  const stroke = ui.toolSettings.stroke;
+  if (theme === "dark" && stroke === LIGHT_DEFAULT_STROKE) {
+    ui.updateToolSettings({ stroke: DARK_DEFAULT_STROKE });
+  } else if (theme === "light" && stroke === DARK_DEFAULT_STROKE) {
+    ui.updateToolSettings({ stroke: LIGHT_DEFAULT_STROKE });
+  }
+}
 
 function readStoredTheme(): Theme | null {
   try {
@@ -41,6 +61,7 @@ export const useThemeStore = create<ThemeState>((set) => ({
   init: () => {
     const theme = readStoredTheme() ?? systemTheme();
     applyTheme(theme);
+    syncDefaultStroke(theme);
     set({ theme });
   },
   toggle: () =>
@@ -52,6 +73,7 @@ export const useThemeStore = create<ThemeState>((set) => ({
         // storage blocked — the class still applies for this session
       }
       applyTheme(theme);
+      syncDefaultStroke(theme);
       return { theme };
     }),
 }));
