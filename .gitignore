@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# layout verification screenshots (regenerate with scripts/verify-topbar.mjs)
+/scripts/verify-*.png
+
 # next.js
 /.next/
 /out/
