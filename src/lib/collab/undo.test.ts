@@ -79,7 +79,7 @@ describe("undo/redo", () => {
     expect(ui().selectedIds).toEqual([]);
   });
 
-  it("exposes stack state for the BottomPill buttons", () => {
+  it("exposes stack state for the zoom bar buttons", () => {
     expect(useUndoStore.getState()).toEqual({ canUndo: false, canRedo: false });
     store().addElements([el()]);
     expect(useUndoStore.getState().canUndo).toBe(true);

@@ -52,7 +52,7 @@ export function ZoomHistoryBar() {
     <div
       role="group"
       aria-label="Undo, redo and zoom controls"
-      className="fixed bottom-4 left-4 z-bottombar flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 text-text-muted shadow-toolbar max-md:bottom-20"
+      className="fixed bottom-4 left-4 z-bottombar flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 text-text-muted shadow-toolbar max-md:bottom-24"
     >
       <button onClick={undo} disabled={!canUndo} aria-label="Undo (Ctrl/Cmd+Z)" title="Undo (Ctrl/Cmd+Z)" className={buttonClass}>
         <RotateCcw className="h-[18px] w-[18px]" />

@@ -152,7 +152,7 @@ export function ToolSettingsPanel() {
 
   return (
     <aside
-      className="fixed left-4 top-4 z-panel w-65 animate-in fade-in-0 slide-in-from-left-2 duration-200 max-md:inset-x-0 max-md:bottom-0 max-md:left-0 max-md:z-bottombar max-md:w-auto max-md:translate-x-0 max-md:slide-in-from-bottom-2 max-md:rounded-t-3xl"
+      className="fixed left-4 top-4 z-panel w-65 animate-in fade-in-0 slide-in-from-left-2 duration-200 max-md:inset-x-0 max-md:bottom-16 max-md:left-0 max-md:z-bottombar max-md:w-auto max-md:translate-x-0 max-md:slide-in-from-bottom-2 max-md:rounded-t-3xl"
       aria-label="Tool settings"
     >
       <div
