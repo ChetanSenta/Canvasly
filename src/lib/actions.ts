@@ -29,7 +29,13 @@ function cloneForInsert(el: BoardElement, offset: number): Omit<BoardElement, "i
 export function deleteSelection(): void {
   const ids = useUIStore.getState().selectedIds;
   if (ids.length === 0) return;
-  useElementStore.getState().deleteElements(ids);
+  // Locked elements survive deletion (unlock via right-click first).
+  const lockedIds = new Set(
+    useElementStore.getState().elements.filter((el) => el.locked).map((el) => el.id)
+  );
+  const kill = ids.filter((id) => !lockedIds.has(id));
+  if (kill.length === 0) return;
+  useElementStore.getState().deleteElements(kill);
   useUIStore.getState().setSelectedIds([]);
 }
 
@@ -72,8 +78,28 @@ export function duplicateSelection(): void {
 }
 
 export function selectAll(): void {
-  const ids = useElementStore.getState().elements.map((el) => el.id);
+  const ids = useElementStore.getState().elements.filter((el) => !el.locked).map((el) => el.id);
   useUIStore.getState().setSelectedIds(ids);
+}
+
+/** Lock or unlock the selection (mixed selection locks; all-locked unlocks). */
+export function toggleLockSelection(): void {
+  const { selectedIds } = useUIStore.getState();
+  const { elements } = useElementStore.getState();
+  const sel = elements.filter((el) => selectedIds.includes(el.id));
+  if (sel.length === 0) return;
+  const allLocked = sel.every((el) => el.locked);
+  useElementStore.getState().updateElements(
+    sel.map((el) => ({ id: el.id, patch: { locked: !allLocked } }))
+  );
+}
+
+/** True when every selected element is locked. */
+export function isSelectionLocked(): boolean {
+  const { selectedIds } = useUIStore.getState();
+  const { elements } = useElementStore.getState();
+  const sel = elements.filter((el) => selectedIds.includes(el.id));
+  return sel.length > 0 && sel.every((el) => el.locked);
 }
 
 /** Arrow-key nudge. dx/dy already account for the Shift multiplier. */

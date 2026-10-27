@@ -72,11 +72,14 @@ export function useSelectInteraction() {
     return useElementStore.getState().elements.filter((el) => ids.has(el.id));
   };
 
-  /** Topmost element under the pointer (array order = z-order). */
+  /** Topmost element under the pointer (array order = z-order). Locked
+   *  elements are not click-selectable (right-click in CanvasStage can
+   *  still target them to unlock). */
   const hitTest = (p: Point): BoardElement | null => {
     const tol = 4 / useUIStore.getState().viewport.zoom;
     const els = useElementStore.getState().elements;
     for (let i = els.length - 1; i >= 0; i--) {
+      if (els[i].locked) continue;
       if (hitTestElement(els[i], p, tol)) return els[i];
     }
     return null;
@@ -269,7 +272,7 @@ export function useSelectInteraction() {
         useElementStore.getState().elements,
         useElementStore
           .getState()
-          .elements.filter((el) => marqueeIntersects(el, rect))
+          .elements.filter((el) => !el.locked && marqueeIntersects(el, rect))
           .map((el) => el.id)
       );
       if (e.evt.shiftKey) {

@@ -635,12 +635,13 @@ export function CanvasStage() {
   const toWorld = (pos: { x: number; y: number }) =>
     screenToWorld(pos.x, pos.y, useUIStore.getState().viewport);
 
-  // Hit-test every element under a world point (used by the eraser)
+  // Hit-test every element under a world point (used by the eraser).
+  // Locked elements are immune to the eraser.
   const collectHits = (p: { x: number; y: number }): string[] => {
     const tolerance = 8 / useUIStore.getState().viewport.zoom; // ~8px screen
     return useElementStore
       .getState()
-      .elements.filter((el) => hitTestElement(el, p, tolerance))
+      .elements.filter((el) => !el.locked && hitTestElement(el, p, tolerance))
       .map((el) => el.id);
   };
 

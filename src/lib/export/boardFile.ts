@@ -82,6 +82,7 @@ function sanitizeElement(raw: unknown): BoardElement | null {
     rotation: num(o.rotation, 0),
   };
   if (groupIds.length > 0) el.groupIds = groupIds;
+  if (o.locked === true) el.locked = true;
   if (o.type === "text") {
     el.text = str(o.text, "");
     el.fontSize = Math.max(6, num(o.fontSize, 20));

@@ -9,6 +9,8 @@ import {
   layerAction,
   groupSelection,
   ungroupSelection,
+  toggleLockSelection,
+  isSelectionLocked,
 } from "@/lib/actions";
 import { hasGroupedElements } from "@/lib/groups";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -41,6 +43,7 @@ export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
   const selectedEls = elements.filter((el) => selectedIds.includes(el.id));
   const canGroup = selectedEls.length >= 2;
   const canUngroup = hasGroupedElements(selectedEls);
+  const locked = isSelectionLocked();
 
   // Close on any click (capture, so menu clicks run first) or Escape.
   useEffect(() => {
@@ -59,11 +62,12 @@ export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
   }, [onClose]);
 
   const items: MenuItem[] = [
-    { label: "Bring to front", action: () => layerAction("front"), disabled: !hasSelection },
+    { label: "Bring to front", shortcut: "⌥]", action: () => layerAction("front"), disabled: !hasSelection },
     { label: "Bring forward", shortcut: "]", action: () => layerAction("forward"), disabled: !hasSelection },
     { label: "Send backward", shortcut: "[", action: () => layerAction("backward"), disabled: !hasSelection },
-    { label: "Send to back", action: () => layerAction("back"), disabled: !hasSelection },
+    { label: "Send to back", shortcut: "⌥[", action: () => layerAction("back"), disabled: !hasSelection },
     { label: "─", action: () => {} },
+    { label: locked ? "Unlock" : "Lock", action: toggleLockSelection, disabled: !hasSelection },
     { label: "Group selection", shortcut: "⌘G", action: groupSelection, disabled: !canGroup },
     { label: "Ungroup", shortcut: "⇧⌘G", action: ungroupSelection, disabled: !canUngroup },
     { label: "─", action: () => {} },

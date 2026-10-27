@@ -86,6 +86,13 @@ export function TopToolbar({ onShowShortcuts, onShowPalette }: {
   const router = useRouter();
   const roomId = useRoomStore((s) => s.roomId);
 
+  // Command palette dispatches this so Export can be opened from anywhere.
+  useEffect(() => {
+    const onOpenExport = () => setExportOpen(true);
+    window.addEventListener("live-board:open-export", onOpenExport);
+    return () => window.removeEventListener("live-board:open-export", onOpenExport);
+  }, []);
+
   const handleResetView = () => setViewport({ x: 0, y: 0, zoom: 1 });
   const handleClearCanvas = () => clearElements();
 

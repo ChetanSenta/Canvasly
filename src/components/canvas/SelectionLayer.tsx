@@ -2,6 +2,7 @@
 
 import { Rect, Line, Circle } from "react-konva";
 import type { Rect as Bounds } from "@/lib/selection";
+import { useThemeStore } from "@/lib/store/themeStore";
 
 const HANDLE_SIZE = 8; // screen px — caller divides by zoom
 
@@ -33,8 +34,12 @@ function handlePositions(b: Bounds): Array<{ id: string; x: number; y: number }>
 /**
  * Purely presentational selection UI: dashed bbox, 8 resize handles,
  * rotate handle, and the in-progress marquee. Lives in the helper layer.
+ * Colors follow the theme (Konva can't read CSS vars).
  */
 export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) {
+  const theme = useThemeStore((s) => s.theme);
+  const accent = theme === "dark" ? "#aaaaaa" : "#5e5954";
+  const handleFill = theme === "dark" ? "#1f1f1f" : "#fdfaf5";
   const hs = HANDLE_SIZE * scale;
 
   return (
@@ -45,8 +50,8 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
           y={marquee.y}
           width={marquee.width}
           height={marquee.height}
-          fill="rgba(94, 89, 84, 0.08)"
-          stroke="#5e5954"
+          fill={theme === "dark" ? "rgba(170,170,170,0.10)" : "rgba(94, 89, 84, 0.08)"}
+          stroke={accent}
           strokeWidth={1 * scale}
           dash={[4 * scale, 4 * scale]}
           listening={false}
@@ -60,7 +65,7 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
             y={bounds.y}
             width={bounds.width}
             height={bounds.height}
-            stroke="#5e5954"
+            stroke={accent}
             strokeWidth={1 * scale}
             dash={[4 * scale, 4 * scale]}
             listening={false}
@@ -73,7 +78,7 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
               bounds.x + bounds.width / 2,
               bounds.y - 24 * scale,
             ]}
-            stroke="#5e5954"
+            stroke={accent}
             strokeWidth={1 * scale}
             listening={false}
           />
@@ -81,8 +86,8 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
             x={bounds.x + bounds.width / 2}
             y={bounds.y - 30 * scale}
             radius={5 * scale}
-            fill="#fdfaf5"
-            stroke="#5e5954"
+            fill={handleFill}
+            stroke={accent}
             strokeWidth={1.5 * scale}
             listening={false}
           />
@@ -93,8 +98,8 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
               y={h.y - hs / 2}
               width={hs}
               height={hs}
-              fill="#fdfaf5"
-              stroke="#5e5954"
+              fill={handleFill}
+              stroke={accent}
               strokeWidth={1.5 * scale}
               cornerRadius={2 * scale}
               listening={false}

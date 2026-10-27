@@ -12,6 +12,7 @@ import {
   nudgeSelection,
   groupSelection,
   ungroupSelection,
+  layerAction,
 } from "@/lib/actions";
 import { useThemeStore } from "@/lib/store/themeStore";
 
@@ -68,6 +69,14 @@ export function useSelectionKeyboard(): void {
         case "Backspace":
           e.preventDefault();
           deleteSelection();
+          break;
+        case "[":
+          e.preventDefault();
+          layerAction(e.altKey ? "back" : "backward");
+          break;
+        case "]":
+          e.preventDefault();
+          layerAction(e.altKey ? "front" : "forward");
           break;
         case "Escape":
           setSelectedIds([]);

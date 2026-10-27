@@ -40,6 +40,9 @@ export interface BoardElement {
   edges: "straight" | "rounded";
   // Rotation in degrees around the element's local-rect center.
   rotation: number;
+  // Locked elements can't be click-selected, moved, or deleted — they can
+  // still be right-clicked to unlock (Excalidraw-style).
+  locked?: boolean;
   // Grouping (Phase 12): ids of groups this element belongs to, outermost
   // last. Empty/absent = ungrouped. Excalidraw-style — no group entities.
   groupIds?: string[];
@@ -113,7 +116,10 @@ export const useElementStore = create<ElementState>((set) => ({
   elements: yElements.toArray(),
   draft: null,
 
-  startDraft: (el) => set({ draft: { ...el, id: nanoid(10) } }),
+  startDraft: (el) => {
+    useUIStore.getState().markInteracted(); // first pointer gesture hides the empty state
+    set({ draft: { ...el, id: nanoid(10) } });
+  },
 
   updateDraft: (patch) =>
     set((s) => (s.draft ? { draft: { ...s.draft, ...patch } } : {})),
@@ -129,6 +135,7 @@ export const useElementStore = create<ElementState>((set) => ({
     ydoc.transact(() => yElements.push([committed]), "commit");
     undoManager.stopCapturing(); // next shape starts a new undo step
     set({ draft: null });
+    useUIStore.getState().markInteracted(); // first real content → hide empty state
     return draft.id;
   },
 
@@ -240,6 +247,7 @@ export const useElementStore = create<ElementState>((set) => ({
     }));
     ydoc.transact(() => yElements.push(withIds), "commit");
     undoManager.stopCapturing(); // paste/duplicate = one undo step
+    useUIStore.getState().markInteracted(); // hide the empty state
     return withIds.map((el) => el.id);
   },
 }));
