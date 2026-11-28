@@ -1,8 +1,10 @@
-import { parseClientMessage, topicsFrom, withTopics, publishEnvelope, PONG } from "./protocol";
+import { isRoomTopic, parseClientMessage, topicsFrom, withTopics, publishEnvelope, PONG } from "./protocol";
 
 /** Per-socket membership, persisted with serializeAttachment (survives hibernation). */
 interface SocketAttachment {
   topics?: string[];
+  frameCount?: number;
+  windowStart?: number;
 }
 
 function topicsOf(ws: WebSocket): string[] {
@@ -39,6 +41,18 @@ export class Signaling {
   }
 
   webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+    const attachment = (ws.deserializeAttachment() as SocketAttachment | null) ?? {};
+    const now = Date.now();
+    if (now - (attachment.windowStart ?? 0) >= 10_000) {
+      attachment.windowStart = now;
+      attachment.frameCount = 0;
+    }
+    attachment.frameCount = (attachment.frameCount ?? 0) + 1;
+    if (attachment.frameCount > 120) {
+      ws.close(1008, "Signaling rate exceeded");
+      return;
+    }
+    ws.serializeAttachment(attachment);
     const msg = parseClientMessage(typeof message === "string" ? message : null);
     if (!msg) return; // ignore garbage and unknown types (same as reference server)
 
@@ -47,12 +61,12 @@ export class Signaling {
       case "unsubscribe": {
         const mode = msg.type === "subscribe" ? "add" : "remove";
         const next = withTopics(topicsOf(ws), topicsFrom(msg), mode);
-        ws.serializeAttachment({ topics: next });
+        ws.serializeAttachment({ ...attachment, topics: next });
         break;
       }
       case "publish": {
         const topic = msg.topic;
-        if (typeof topic !== "string" || topic.length === 0) return;
+        if (!isRoomTopic(topic) || !topicsOf(ws).includes(topic)) return;
         const receivers = this.ctx
           .getWebSockets()
           .filter((s) => topicsOf(s).includes(topic));

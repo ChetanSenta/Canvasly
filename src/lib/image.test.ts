@@ -33,7 +33,7 @@ describe("fitToMax", () => {
 describe("file/src guards", () => {
   it("accepts image mime types only", () => {
     expect(isImageFile({ type: "image/png" })).toBe(true);
-    expect(isImageFile({ type: "image/svg+xml" })).toBe(true);
+    expect(isImageFile({ type: "image/svg+xml" })).toBe(false);
     expect(isImageFile({ type: "application/pdf" })).toBe(false);
     expect(isImageFile({ type: "text/plain" })).toBe(false);
   });

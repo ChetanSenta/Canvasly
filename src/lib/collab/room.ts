@@ -4,9 +4,9 @@ import { replaceDoc, ydoc } from "./doc";
 import { resetUndoManager } from "./undo";
 import { setPersistenceRoom } from "./persistence";
 import { readPresence } from "./presence";
-import { clearLaserTrails, getLocalLaserBroadcast } from "@/lib/laser";
 import { attachElementsObserver } from "@/lib/store/elementStore";
-import { useRoomStore, type LocalUser } from "@/lib/store/roomStore";
+import { useRoomStore, type LocalUser, type RoomAccess } from "@/lib/store/roomStore";
+import type { IndexeddbPersistence } from "y-indexeddb";
 
 /**
  * Room lifecycle (Phase 9): enterRoom swaps in a fresh Y.Doc, re-binds
@@ -62,8 +62,12 @@ function providerOptions(): ProviderOptions {
 }
 
 /** Join (or switch to) a room. No-op if already connected to it. */
-export function enterRoom(roomId: string): void {
-  if (currentRoom === roomId && provider) return;
+export function enterRoom(
+  roomId: string,
+  localUser?: LocalUser,
+  access: RoomAccess = { role: "editor", isGuest: false }
+): IndexeddbPersistence | null {
+  if (currentRoom === roomId && provider) return null;
   leaveRoom();
 
   replaceDoc(new Y.Doc());
@@ -77,19 +81,19 @@ export function enterRoom(roomId: string): void {
   const syncPeers = () => useRoomStore.getState().setPeers(readPresence(p.awareness));
   p.awareness.on("change", syncPeers);
   detachPeers = () => p.awareness.off("change", syncPeers);
-  setPersistenceRoom(roomId);
+  const persistence = setPersistenceRoom(roomId);
 
   currentRoom = roomId;
-  const localUser = randomLocalUser();
-  useRoomStore.getState().beginRoom(roomId, localUser);
-  p.awareness.setLocalState({ user: localUser, cursor: null, laser: null });
+  const identity = localUser ?? randomLocalUser();
+  useRoomStore.getState().beginRoom(roomId, identity, access);
+  p.awareness.setLocalState({ user: identity, cursor: null });
   syncPeers();
+  return persistence;
 }
 
 /** Leave the current room and tear down everything bound to its doc. */
 export function leaveRoom(): void {
   if (!currentRoom) return;
-  clearLaserTrails();
   const p = provider;
   provider = null;
   currentRoom = null;
@@ -107,8 +111,7 @@ export function leaveRoom(): void {
 
 /**
  * Broadcast our pointer position (world coords) to peers. No-op outside a
- * room. Pass null when the pointer leaves the canvas. The laser position
- * rides along on every update so peers can render laser trails.
+ * room. Pass null when the pointer leaves the canvas.
  */
 export function setLocalCursor(world: { x: number; y: number } | null): void {
   const awareness = provider?.awareness;
@@ -117,6 +120,5 @@ export function setLocalCursor(world: { x: number; y: number } | null): void {
   awareness.setLocalState({
     ...(state ?? {}),
     cursor: world,
-    laser: getLocalLaserBroadcast(),
   });
 }

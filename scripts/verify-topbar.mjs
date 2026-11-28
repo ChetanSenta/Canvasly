@@ -32,7 +32,7 @@ for (const width of WIDTHS) {
   await page.waitForTimeout(1200);
 
   const strip = await box(page, ".shadow-toolbar.overflow-x-auto, [class*='overflow-x-auto']");
-  const roomPill = await box(page, "[aria-label^='Copy invite link for room']");
+  const roomPill = await box(page, "[aria-label^='Copy room code']");
   const livePill = await box(page, "[role='status']");
   const avatars = await box(page, "[aria-label='People in this room']");
   const share = await box(page, "[aria-label='Copy share link']");

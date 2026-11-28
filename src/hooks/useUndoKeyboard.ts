@@ -1,5 +1,6 @@
 "use client";
 
+import { isCanvasShortcut } from "@/lib/canvasKeyboard";
 import { useEffect } from "react";
 import { undo, redo } from "@/lib/collab/undo";
 
@@ -11,8 +12,7 @@ export function useUndoKeyboard(): void {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      const t = e.target;
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      if (!isCanvasShortcut(e)) return;
       const key = e.key.toLowerCase();
       if (key === "z") {
         e.preventDefault();

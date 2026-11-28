@@ -1,24 +1,26 @@
 "use client";
 
+import { CANVAS_ID, isCanvasShortcut } from "@/lib/canvasKeyboard";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { TopBar } from "@/components/toolbars/TopBar";
 import { LeftPanel } from "@/components/sidebars/LeftPanel";
 import { ZoomHistoryBar } from "@/components/toolbars/ZoomHistoryBar";
 import { LiveCursors } from "@/components/canvas/LiveCursors";
-import { LaserLayer } from "@/components/canvas/LaserLayer";
 import { EmptyState } from "@/components/canvas/EmptyState";
 import { JoiningSkeleton } from "@/components/JoiningSkeleton";
 import { Toasts } from "@/components/ui/Toasts";
-import { ShortcutsDialog } from "@/components/ui/ShortcutsDialog";
-import { CommandPalette } from "@/components/ui/CommandPalette";
 import { useConnectionToasts } from "@/hooks/useConnectionToasts";
 import { enterRoom, leaveRoom } from "@/lib/collab/room";
-import { useThemeStore } from "@/lib/store/themeStore";
+import { bindSnapshotPersistence, disposeSnapshotPersistence } from "@/lib/collab/snapshot";
+import { useBoardAnnouncements } from "@/lib/store/boardAnnouncements";
 import { useUIStore } from "@/lib/store/uiStore";
-import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useLibraryHotkeys } from "@/features/library/insert";
 import { libraryAdapter } from "@/features/library/adapter";
+import { guestIdentityFor, initialsForName } from "@/lib/identity";
+import { canEdit as roleCanEdit, type RoomRole, type RoomVisibility } from "@/lib/rooms/permissions";
+import type { LocalUser } from "@/lib/store/roomStore";
+import type { BoardUser } from "@/lib/user";
 
 // Dyn-import Konva to avoid SSR 'window is not defined' errors
 const CanvasStage = dynamic(
@@ -26,43 +28,81 @@ const CanvasStage = dynamic(
   { ssr: false }
 );
 
+const LibraryPanel = dynamic(() => import("@/features/library/LibraryPanel").then((module) => module.LibraryPanel));
+const ShortcutsDialog = dynamic(() => import("@/components/ui/ShortcutsDialog").then((module) => module.ShortcutsDialog));
+
+function subscribeToNetwork(listener: () => void) {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+}
+
 /** The whiteboard for one room (Phase 9): binds the doc/provider on mount. */
-export function BoardShell({ roomId }: { roomId: string }) {
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+export function BoardShell({
+  roomId,
+  roomName,
+  visibility,
+  user,
+  role,
+  isGuest,
+}: {
+  roomId: string;
+  roomName: string;
+  visibility: RoomVisibility;
+  user: BoardUser | null;
+  role: RoomRole;
+  isGuest: boolean;
+}) {
+  const [shortcuts, setShortcuts] = useState({ loaded: false, open: false });
+  const setShortcutsOpen = useCallback((open: boolean) => setShortcuts((previous) => ({ loaded: previous.loaded || open, open })), []);
+  const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine, () => true);
+  const canEdit = roleCanEdit(role);
+  const announcement = useBoardAnnouncements();
+  const selectionCount = useUIStore((state) => state.selectedIds.length);
+
+  const localUser = useMemo<LocalUser>(
+    () =>
+      user
+        ? {
+            name: user.name,
+            color: user.color,
+            initials: initialsForName(user.name),
+          }
+        : guestIdentityFor(roomId),
+    [user, roomId]
+  );
 
   useEffect(() => {
-    enterRoom(roomId);
-    return () => leaveRoom();
-  }, [roomId]);
+    const persistence = enterRoom(roomId, localUser, { role, isGuest, roomName, visibility });
+    void bindSnapshotPersistence({ roomId, canEdit, persistence });
+    return () => {
+      disposeSnapshotPersistence();
+      leaveRoom();
+    };
+  }, [roomId, localUser, role, isGuest, roomName, visibility, canEdit]);
 
-  // Theme (Phase 13): stored choice, else system preference.
+  // Viewers start in select mode; the store/API block writes regardless.
   useEffect(() => {
-    useThemeStore.getState().init();
-  }, []);
+    if (!canEdit) useUIStore.getState().setActiveTool("select");
+  }, [canEdit]);
 
   // Toast on connection lost / restored.
   useConnectionToasts();
 
-  // "?" opens shortcuts help, ⌘/Ctrl+K opens the command palette.
+  // "?" opens shortcuts help when keyboard focus is on the canvas.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const t = e.target;
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
-      const isMod = e.ctrlKey || e.metaKey;
-      if (isMod && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen((o) => !o);
-        return;
-      }
-      if (!isMod && !e.altKey && e.key === "?") {
-        e.preventDefault();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isCanvasShortcut(event) && !event.ctrlKey && !event.metaKey && !event.altKey && event.key === "?") {
+        event.preventDefault();
         setShortcutsOpen(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [setShortcutsOpen]);
 
   // ---- Shape & diagram library ----
   const libraryPanel = useUIStore((s) => s.libraryPanel);
@@ -84,30 +124,45 @@ export function BoardShell({ roomId }: { roomId: string }) {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-canvas">
-      <CanvasStage />
-      <TopBar onShowShortcuts={() => setShortcutsOpen(true)} onShowPalette={() => setPaletteOpen(true)} />
-      <EmptyState />
-      <LeftPanel />
-      <ZoomHistoryBar />
-      <LibraryPanel
-        key={libraryPanel.open ? libraryPanel.tab : "closed"}
-        adapter={libraryAdapter}
-        open={libraryPanel.open}
-        initialTab={libraryPanel.tab}
-        onClose={() => setLibraryPanel({ open: false })}
-        onArmShape={armShape}
-      />
-      <LiveCursors />
-      <LaserLayer />
-      <JoiningSkeleton />
-      <Toasts />
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
+    <div className="relative h-dvh w-full overflow-hidden bg-canvas">
+      <a href={`#${CANVAS_ID}`} className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-modal focus:rounded-md focus:bg-surface focus:p-2">Skip to canvas</a>
+      <TopBar
+        user={user}
+        isGuest={isGuest}
+        canEdit={canEdit}
+        nextPath={`/r/${roomId}`}
         onShowShortcuts={() => setShortcutsOpen(true)}
       />
-    </main>
+      <main>
+        <h1 className="sr-only">{roomName}</h1>
+        <CanvasStage />
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          <span key={announcement.sequence}>{announcement.message}</span>
+        </div>
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {selectionCount === 1 ? "1 element selected" : `${selectionCount} elements selected`}
+        </div>
+        <EmptyState />
+        <LeftPanel />
+        <ZoomHistoryBar />
+        <LibraryPanel
+          key={libraryPanel.tab}
+          adapter={libraryAdapter}
+          open={libraryPanel.open}
+          initialTab={libraryPanel.tab}
+          onClose={() => setLibraryPanel({ open: false })}
+          onArmShape={armShape}
+        />
+        <LiveCursors />
+        <JoiningSkeleton />
+        <div role="status" className="pointer-events-none absolute inset-x-4 bottom-36 z-panel flex justify-center">
+          {!online && <p className="max-w-md rounded-xl border border-border-strong bg-surface px-3 py-2 text-center text-sm text-text-strong shadow-toolbar">
+            You’re offline. Live updates resume when your connection returns.
+          </p>}
+        </div>
+        <Toasts />
+        {shortcuts.loaded && <ShortcutsDialog open={shortcuts.open} onOpenChange={setShortcutsOpen} />}
+      </main>
+    </div>
   );
 }

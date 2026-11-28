@@ -22,6 +22,22 @@ export type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 export const HANDLES: HandleId[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
+export const SELECTION_HANDLE_SIZE = 8;
+export const SELECTION_HANDLE_HIT_RADIUS = 8;
+export const ROTATION_HANDLE_OFFSET = 30;
+
+export function selectionHandlePositions({ x, y, width, height }: Rect): Record<HandleId, Point> {
+  const right = x + width;
+  const bottom = y + height;
+  const centerX = x + width / 2;
+  const centerY = y + height / 2;
+  return {
+    nw: { x, y }, n: { x: centerX, y }, ne: { x: right, y },
+    e: { x: right, y: centerY }, se: { x: right, y: bottom },
+    s: { x: centerX, y: bottom }, sw: { x, y: bottom }, w: { x, y: centerY },
+  };
+}
+
 /** Rotate a point around a center by an angle in degrees. */
 export function rotatePointDeg(p: Point, center: Point, deg: number): Point {
   if (deg === 0) return p;
@@ -97,6 +113,15 @@ export function unionBounds(els: BoardElement[]): Rect {
 }
 
 /** Scale a point away from an anchor by per-axis factors. */
+/** Single text selections keep their handles aligned with the text baseline. */
+export function selectionFrame(elements: BoardElement[]) {
+  const [element] = elements;
+  if (elements.length === 1 && element.type === "text") {
+    return { bounds: elementLocalRect(element), rotation: element.rotation || 0 };
+  }
+  return { bounds: unionBounds(elements), rotation: 0 };
+}
+
 export function scalePoint(p: Point, anchor: Point, sx: number, sy: number): Point {
   return { x: anchor.x + (p.x - anchor.x) * sx, y: anchor.y + (p.y - anchor.y) * sy };
 }
@@ -140,19 +165,19 @@ export function resizeDrag(
   let sx = 1;
   let sy = 1;
   if (handle.includes("w") || handle.includes("e")) {
-    sx = Math.abs(pointer.x - anchor.x) / w;
+    sx = (pointer.x - anchor.x) / w * (handle.includes("w") ? -1 : 1);
   }
   if (handle.includes("n") || handle.includes("s")) {
-    sy = Math.abs(pointer.y - anchor.y) / h;
+    sy = (pointer.y - anchor.y) / h * (handle.includes("n") ? -1 : 1);
   }
   if (keepRatio) {
-    const s = Math.max(sx, sy, 0.02);
+    const s = Math.max(Math.abs(sx), Math.abs(sy), 0.02);
     // Edge handles only scale one axis; keep the other at 1.
-    sx = handle === "n" || handle === "s" ? 1 : s;
-    sy = handle === "e" || handle === "w" ? 1 : s;
+    sx = handle === "n" || handle === "s" ? 1 : (sx < 0 ? -s : s);
+    sy = handle === "e" || handle === "w" ? 1 : (sy < 0 ? -s : s);
   }
-  sx = Math.max(sx, 0.02);
-  sy = Math.max(sy, 0.02);
+  sx = sx < 0 ? Math.min(sx, -0.02) : Math.max(sx, 0.02);
+  sy = sy < 0 ? Math.min(sy, -0.02) : Math.max(sy, 0.02);
   return { anchor, sx, sy };
 }
 
@@ -190,15 +215,17 @@ export function scalePatch(
     return { points: pts };
   }
   const top = scalePoint({ x: el.x, y: el.y }, anchor, sx, sy);
+  const scaledWidth = el.width * sx;
+  const scaledHeight = el.height * sy;
   const patch: Partial<BoardElement> = {
-    x: top.x,
-    y: top.y,
-    width: Math.max(el.width * sx, 1),
-    height: Math.max(el.height * sy, 1),
+    x: top.x + Math.min(0, scaledWidth),
+    y: top.y + Math.min(0, scaledHeight),
+    width: Math.max(Math.abs(scaledWidth), 1),
+    height: Math.max(Math.abs(scaledHeight), 1),
   };
   // Resizing a text element scales its font (matches Excalidraw).
   if (el.type === "text") {
-    patch.fontSize = Math.max(6, Math.round((el.fontSize ?? 20) * sy));
+    patch.fontSize = Math.max(6, Math.round((el.fontSize ?? 20) * Math.abs(sy)));
   }
   return patch;
 }

@@ -17,9 +17,13 @@ export type ClientMessage =
   | { type: "publish"; topic?: unknown; data?: unknown }
   | { type: "ping" };
 
+export const MAX_FRAME_BYTES = 64 * 1024;
+export const MAX_TOPICS = 16;
+export const isRoomTopic = (topic: unknown): topic is string => typeof topic === "string" && /^[a-z0-9]{12}$/.test(topic);
+
 /** Parse one client frame; null for garbage or unknown message types. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string" || raw.length > MAX_FRAME_BYTES || new TextEncoder().encode(raw).length > MAX_FRAME_BYTES) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -38,12 +42,12 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 export function topicsFrom(msg: ClientMessage): string[] {
   if (msg.type !== "subscribe" && msg.type !== "unsubscribe") return [];
   if (!Array.isArray(msg.topics)) return [];
-  return msg.topics.filter((t): t is string => typeof t === "string");
+  return msg.topics.slice(0, MAX_TOPICS).filter(isRoomTopic);
 }
 
 /** Apply a subscribe ("add") or unsubscribe ("remove") to a socket's topics. */
 export function withTopics(current: string[], next: string[], mode: "add" | "remove"): string[] {
-  if (mode === "add") return [...new Set([...current, ...next])];
+  if (mode === "add") return [...new Set([...current, ...next])].slice(0, MAX_TOPICS);
   const drop = new Set(next);
   return current.filter((t) => !drop.has(t));
 }

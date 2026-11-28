@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { layoutShapeLabel, SHAPE_LABEL_PADDING, shapeLabelBounds } from "./render";
 import { SHAPES, CATEGORIES, pathFor } from "./shapes";
 import {
   DIAGRAMS,
@@ -392,4 +393,62 @@ describe("rerouteBoundBoard", () => {
     const a = base("a");
     expect(rerouteBoundBoard([a], new Set())).toEqual([]);
   });
+});
+
+describe("shape label safe area", () => {
+  const box: BoardElement = {
+    id: "label-box", type: "rectangle", x: 20, y: 40, width: 480, height: 360,
+    stroke: "#9333ea", fill: "#e9d5ff", strokeWidth: 4, strokeStyle: "solid",
+    edges: "straight", opacity: 1, sloppiness: 0, rotation: 30, points: null,
+  };
+
+  it.each([
+    ["rectangle", "straight", 1, SHAPE_LABEL_PADDING],
+    ["rectangle", "rounded", 1, 60 * (1 - Math.SQRT1_2)],
+    ["ellipse", "straight", Math.SQRT1_2, SHAPE_LABEL_PADDING],
+    ["diamond", "straight", 0.5, SHAPE_LABEL_PADDING],
+  ] as const)("centers the %s (%s) safe box and preserves its inset", (type, edges, fraction, padding) => {
+    const bounds = shapeLabelBounds({ ...box, type, edges });
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(box.x + box.width / 2, 8);
+    expect(bounds.y + bounds.height / 2).toBeCloseTo(box.y + box.height / 2, 8);
+    expect((box.width * fraction - bounds.width) / 2).toBeCloseTo(padding + 2, 8);
+    expect((box.height * fraction - bounds.height) / 2).toBeCloseTo(padding + 2, 8);
+  });
+
+  const metricsContext = {
+    save() {},
+    restore() {},
+    measureText(text: string) {
+      const width = text.length * 8;
+      return { width, actualBoundingBoxLeft: width / 2 - 1, actualBoundingBoxRight: width / 2 + 1,
+        actualBoundingBoxAscent: 10, actualBoundingBoxDescent: text.includes("y") ? 3 : 0 };
+    },
+  } as unknown as CanvasRenderingContext2D;
+
+  it("centers the ink of every line and balances the top and bottom gaps", () => {
+    const layout = layoutShapeLabel(metricsContext, { ...box, text: "  ABC\nyes", fontSize: 16 });
+    const [first, last] = layout.lines;
+    expect(first.text).toBe("ABC");
+    for (const line of layout.lines) {
+      const ink = metricsContext.measureText(line.text);
+      const leftGap = line.x - ink.actualBoundingBoxLeft - layout.bounds.x;
+      const rightGap = layout.bounds.x + layout.bounds.width - line.x - ink.actualBoundingBoxRight;
+      expect(leftGap).toBeCloseTo(rightGap, 8);
+    }
+    const topGap = first.y - 10 - layout.bounds.y;
+    const bottomGap = layout.bounds.y + layout.bounds.height - last.y - 3;
+    expect(topGap).toBeCloseTo(bottomGap, 8);
+  });
+
+  it("wraps unbroken text and fits an ellipsis when a manually reduced shape cannot fit the label", () => {
+    const layout = layoutShapeLabel(metricsContext, { ...box, width: 120, height: 90, text: "x".repeat(500), fontSize: 16 });
+    expect(layout.fontSize).toBe(12);
+    expect(layout.lines.length).toBeGreaterThan(1);
+    expect(layout.lines.at(-1)?.text).toMatch(/…$/);
+    for (const line of layout.lines) {
+      expect(metricsContext.measureText(line.text).width).toBeLessThanOrEqual(layout.bounds.width);
+    }
+    expect(layout.height).toBeLessThanOrEqual(layout.bounds.height);
+  });
+
 });

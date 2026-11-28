@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useElementStore, type BoardElement } from "./elementStore";
+import { yElements, ydoc } from "@/lib/collab/doc";
+import * as Y from "yjs";
 import { undoManager } from "@/lib/collab/undo";
 
 function textDraft(partial: Partial<BoardElement> = {}): Omit<BoardElement, "id"> {
@@ -132,4 +134,20 @@ describe("cascade delete of bound arrows", () => {
     undoManager.undo();
     expect(useElementStore.getState().elements.map((e) => e.id).sort()).toEqual(["a", "ar1"]);
   });
+});
+
+it("exposes one logical element when collaborators load the same snapshot independently", () => {
+  const element = { ...textDraft(), id: "shared-element" };
+  const other = new Y.Doc();
+  try {
+    yElements.push([element]);
+    const replica = other.getArray<BoardElement>("elements");
+    replica.push([element, { ...element, id: "other-element" }]);
+    Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(other));
+
+    expect(yElements.toArray().filter(({ id }) => id === element.id)).toHaveLength(2);
+    expect(useElementStore.getState().elements.map(({ id }) => id).sort()).toEqual(["other-element", "shared-element"]);
+  } finally {
+    other.destroy();
+  }
 });

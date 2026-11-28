@@ -4,7 +4,6 @@ import { MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
 export type ToolType =
   | "select"
   | "hand"
-  | "laser"
   | "rectangle"
   | "diamond"
   | "ellipse"

@@ -35,6 +35,13 @@ describe("serializeBoard → parseBoardFile roundtrip", () => {
     expect(parsed).toEqual(els);
   });
 
+  it("round-trips native shape labels and their styles", () => {
+    const shapes = (["rectangle", "diamond", "ellipse"] as const).map((type) => el({
+      id: type, type, text: "Label\nTwo lines", fontSize: 24, fontFamily: "Georgia", labelColor: "#234567",
+    }));
+    expect(parseBoardFile(serializeBoard(shapes))).toEqual(shapes);
+  });
+
   it("keeps shape-library fields (shape type, labels, bindings)", () => {
     const els = [
       el({

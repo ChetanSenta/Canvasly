@@ -5,6 +5,8 @@ import {
   withTopics,
   publishEnvelope,
   PONG,
+  MAX_FRAME_BYTES,
+  MAX_TOPICS,
 } from "./protocol";
 
 describe("parseClientMessage", () => {
@@ -25,6 +27,10 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage('{"type":"ping"}')).toEqual({ type: "ping" });
   });
 
+  it("rejects oversized UTF-8 frames", () => {
+    expect(parseClientMessage(JSON.stringify({ type: "publish", data: "é".repeat(MAX_FRAME_BYTES / 2) }))).toBeNull();
+  });
+
   it("rejects garbage", () => {
     expect(parseClientMessage("not json {")).toBeNull();
     expect(parseClientMessage('"a string"')).toBeNull();
@@ -39,8 +45,8 @@ describe("parseClientMessage", () => {
 describe("topicsFrom", () => {
   it("keeps only string topic names", () => {
     expect(
-      topicsFrom({ type: "subscribe", topics: ["a", 1, null, "b", { x: 1 }] })
-    ).toEqual(["a", "b"]);
+      topicsFrom({ type: "subscribe", topics: ["testroom0001", 1, null, "testroom0002", "bad", { x: 1 }] })
+    ).toEqual(["testroom0001", "testroom0002"]);
   });
 
   it("returns empty for malformed or non-topic messages", () => {
@@ -54,6 +60,11 @@ describe("topicsFrom", () => {
 describe("withTopics", () => {
   it("adds without duplicates", () => {
     expect(withTopics(["a"], ["a", "b", "c"], "add")).toEqual(["a", "b", "c"]);
+  });
+
+  it("bounds the number of subscriptions", () => {
+    const topics = Array.from({ length: MAX_TOPICS + 1 }, (_, i) => String(i).padStart(12, "0"));
+    expect(withTopics([], topics, "add")).toHaveLength(MAX_TOPICS);
   });
 
   it("removes only the requested topics", () => {

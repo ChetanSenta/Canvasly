@@ -9,6 +9,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { exportPNG, exportSVG, exportJSON, importJSON } from "@/lib/export/export";
+import { useRoomStore } from "@/lib/store/roomStore";
 import { toast } from "@/lib/store/toastStore";
 
 interface ExportDialogProps {
@@ -19,7 +20,7 @@ interface ExportDialogProps {
 const segBase =
   "flex-1 h-8 bg-surface-2 rounded-lg text-xs font-medium border-2 transition-colors";
 const segActive = "border-border-active bg-surface-active text-text-strong";
-const segInactive = "border-transparent text-text-muted hover:border-border";
+const segInactive = "border-transparent text-text hover:border-border-strong";
 const actionBtn =
   "w-full h-9 rounded-lg bg-surface-2 border border-border text-sm font-medium text-text-strong transition-colors hover:bg-surface-active";
 
@@ -28,15 +29,19 @@ const actionBtn =
  * a JSON board file. Success/failure reports via toasts.
  */
 export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
+  const canEdit = useRoomStore((state) => state.canEdit);
+  const [pendingImport, setPendingImport] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
   const [scale, setScale] = useState<1 | 2 | 3 | 4>(2);
   const [transparent, setTransparent] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const guard = (ok: boolean, done: string) => {
     if (ok) {
       toast(done, "success");
-      setStatus(null);
+      setStatus(done);
     } else {
       const msg = "Nothing to export yet — draw something first.";
       setStatus(msg);
@@ -45,21 +50,26 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
   };
 
   const handleImport = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || !canEdit || importing) return;
+    setImporting(true);
     try {
       const count = await importJSON(file);
       toast(`Imported ${count} element${count === 1 ? "" : "s"}`, "success");
-      setStatus(null);
+      setStatus(`Imported ${count} element${count === 1 ? "" : "s"}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Import failed.";
       setStatus(msg);
       toast(msg, "error");
+    } finally {
+      setImporting(false);
+      setPendingImport(null);
+      requestAnimationFrame(() => importButton.current?.focus());
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) setStatus(null); onOpenChange(o); }}>
-      <DialogContent className="max-h-[85vh] max-w-md gap-5 overflow-y-auto" aria-describedby="export-desc">
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { setStatus(null); setPendingImport(null); } onOpenChange(o); }}>
+      <DialogContent fallbackFocusId="board-more-trigger" className="max-h-[85vh] max-w-md gap-5 overflow-y-auto" aria-describedby="export-desc">
         <DialogHeader>
           <DialogTitle>Export &amp; import</DialogTitle>
           <DialogDescription id="export-desc" className="text-text-muted">
@@ -68,7 +78,7 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
         </DialogHeader>
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-strong">PNG image</h3>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-text-strong">PNG image</h2>
           <div className="flex gap-2">
             {([1, 2, 3, 4] as const).map((s) => (
               <button
@@ -103,14 +113,14 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-strong">Vector &amp; data</h3>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-text-strong">Vector &amp; data</h2>
           <button className={actionBtn} onClick={() => guard(exportSVG(), "SVG downloaded.")}>
             Download SVG
           </button>
           <button className={actionBtn} onClick={() => guard(exportJSON(), "JSON downloaded.")}>
             Export JSON
           </button>
-          <button className={actionBtn} onClick={() => fileRef.current?.click()}>
+          <button ref={importButton} disabled={!canEdit || importing} className={actionBtn + " disabled:cursor-not-allowed disabled:text-text-muted"} onClick={() => fileRef.current?.click()}>
             Import JSON…
           </button>
           <input
@@ -119,10 +129,22 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
             accept=".json,application/json"
             className="hidden"
             onChange={(e) => {
-              void handleImport(e.target.files?.[0]);
+              setPendingImport(e.target.files?.[0] ?? null);
               e.target.value = "";
             }}
           />
+          {pendingImport && (
+            <div role="group" aria-label="Confirm board import" className="space-y-2 rounded-lg border border-border-strong p-3">
+              <p role="status" className="break-words text-sm">Importing {pendingImport.name} will replace the whole canvas.</p>
+              <button className={actionBtn} disabled={importing || !canEdit} onClick={() => void handleImport(pendingImport)}>
+                {importing ? "Importing…" : "Replace canvas"}
+              </button>
+              <button className={actionBtn} disabled={importing} onClick={() => {
+                setPendingImport(null);
+                importButton.current?.focus();
+              }}>Cancel import</button>
+            </div>
+          )}
         </section>
 
         <p aria-live="polite" className="min-h-4 text-xs text-text-muted">

@@ -1,5 +1,6 @@
 "use client";
 
+import { isCanvasShortcut } from "@/lib/canvasKeyboard";
 import { useEffect } from "react";
 import { useUIStore } from "@/lib/store/uiStore";
 import {
@@ -28,8 +29,7 @@ export function useSelectionKeyboard(): void {
     const isMod = (e: KeyboardEvent) => e.ctrlKey || e.metaKey;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const t = e.target;
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      if (!isCanvasShortcut(e)) return;
 
       if (isMod(e)) {
         const key = e.key.toLowerCase();

@@ -97,14 +97,12 @@ function sanitizeElement(raw: unknown): BoardElement | null {
   if (o.type === "shape") {
     el.shapeId = str(o.shapeId, "rectangle").slice(0, 40);
   }
-  if (o.type === "shape" || o.type === "arrow" || o.type === "line") {
+  if (["shape", "rectangle", "diamond", "ellipse", "arrow", "line"].includes(el.type)) {
     if (typeof o.text === "string") el.text = o.text;
     if (typeof o.fontSize === "number" && Number.isFinite(o.fontSize)) {
       el.fontSize = Math.max(6, o.fontSize);
     }
     if (typeof o.fontFamily === "string") el.fontFamily = o.fontFamily;
-  }
-  if (o.type === "shape") {
     if (typeof o.labelColor === "string") el.labelColor = o.labelColor;
     if (o.labelAlign === "left" || o.labelAlign === "center") el.labelAlign = o.labelAlign;
     if (o.labelValign === "top" || o.labelValign === "middle") el.labelValign = o.labelValign;

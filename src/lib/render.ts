@@ -4,7 +4,7 @@ import type { Context } from "konva/lib/Context";
 import { getStroke } from "perfect-freehand";
 import type { BoardElement } from "@/lib/store/elementStore";
 import { SHAPE_MAP } from "@/features/library/shapes";
-import { drawCapRaw, drawArrowLabel, dashArray } from "@/features/library/render";
+import { drawCapRaw, dashArray } from "@/features/library/render";
 
 /**
  * Roughjs rendering for closed shapes (rectangle / diamond / ellipse).
@@ -161,19 +161,17 @@ export function needsCapArrow(el: BoardElement): boolean {
     el.startCap !== undefined ||
     el.endCap !== undefined ||
     el.startId !== undefined ||
-    (el.points?.length ?? 0) > 4 ||
-    (el.text ?? "") !== ""
+    (el.points?.length ?? 0) > 4
   );
 }
 
 /**
  * Diagram/library arrows: polyline through every point (elbow routes included),
- * caps at either end (arrow/triangle/dot/bar/crow), optional label chip.
+ * caps at either end (arrow/triangle/dot/bar/crow).
  */
 export function drawArrowWithCaps(
   ctx: Context,
-  el: BoardElement,
-  opts: { labelBg?: string } = {}
+  el: BoardElement
 ): void {
   const pts = el.points ?? [];
   if (pts.length < 4) return;
@@ -196,11 +194,6 @@ export function drawArrowWithCaps(
   if (el.startCap && el.startCap !== "none") drawCapRaw(raw, P(0), P(2), el.startCap, size, el.stroke);
   const last = pts.length - 2;
   if (el.endCap && el.endCap !== "none") drawCapRaw(raw, P(last), P(last - 2), el.endCap, size, el.stroke);
-  if (el.text) {
-    const all: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i + 1 < pts.length; i += 2) all.push(P(i));
-    drawArrowLabel(raw, el.text, all, opts.labelBg ?? "#ffffff");
-  }
   raw.restore();
 }
 

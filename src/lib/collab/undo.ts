@@ -1,3 +1,4 @@
+import { announceBoardAction } from "@/lib/store/boardAnnouncements";
 import * as Y from "yjs";
 import { create } from "zustand";
 import { yElements } from "./doc";
@@ -56,11 +57,11 @@ export function resetUndoManager(): void {
 }
 
 export function undo(): void {
-  undoManager.undo();
+  if (undoManager.undo()) announceBoardAction("Undo");
   syncStacks();
 }
 
 export function redo(): void {
-  undoManager.redo();
+  if (undoManager.redo()) announceBoardAction("Redo");
   syncStacks();
 }

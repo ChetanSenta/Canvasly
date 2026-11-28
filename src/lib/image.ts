@@ -10,13 +10,16 @@ import { useUIStore } from "@/lib/store/uiStore";
 
 /** Images larger than this (world units) are scaled down on insert. */
 export const MAX_IMAGE_DIM = 480;
+export const MAX_IMAGE_FILE_BYTES = 12 * 1024 * 1024;
+const RASTER_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"];
+export const IMAGE_FILE_ACCEPT = RASTER_TYPES.join(",");
 
 export function isImageFile(file: { type: string }): boolean {
-  return file.type.startsWith("image/");
+  return RASTER_TYPES.includes(file.type);
 }
 
 export function isValidImageSrc(src: unknown): src is string {
-  return typeof src === "string" && src.startsWith("data:image/");
+  return typeof src === "string" && RASTER_TYPES.some((type) => src.startsWith(`data:${type};base64,`));
 }
 
 /**
@@ -47,10 +50,10 @@ function readAsDataURL(file: File): Promise<string> {
   });
 }
 
-function naturalSize(src: string): Promise<{ width: number; height: number }> {
+function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onload = () => resolve(img);
     img.onerror = () => reject(new Error("Could not decode image"));
     img.src = src;
   });
@@ -64,16 +67,26 @@ export async function createImageElement(
   file: File,
   at: { x: number; y: number }
 ): Promise<BoardElement | null> {
-  if (!isImageFile(file)) return null;
+  if (!isImageFile(file) || file.size > MAX_IMAGE_FILE_BYTES) return null;
   let src: string;
   let size: { width: number; height: number };
   try {
     src = await readAsDataURL(file);
-    size = await naturalSize(src);
+    const image = await loadImage(src);
+    size = fitToMax(image.naturalWidth, image.naturalHeight);
+    if (image.naturalWidth > size.width || image.naturalHeight > size.height || file.size > 512 * 1024) {
+      const canvas = document.createElement("canvas");
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(image, 0, 0, size.width, size.height);
+      src = canvas.toDataURL("image/webp", 0.85);
+    }
   } catch {
     return null;
   }
-  const { width, height } = fitToMax(size.width, size.height);
+  const { width, height } = size;
   const toolSettings = useUIStore.getState().toolSettings;
   return {
     id: nanoid(10),

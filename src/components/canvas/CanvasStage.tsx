@@ -1,22 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { CANVAS_ID, isCanvasShortcut } from "@/lib/canvasKeyboard";
+
+import { useEffect, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Stage, Layer, Shape as KonvaShape, Line, Arrow, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
-import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
+import { elementKindLabel, useElementStore, type BoardElement } from "@/lib/store/elementStore";
+import { useRoomStore } from "@/lib/store/roomStore";
 import { screenToWorld, zoomAroundPoint, MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
-import { elementCenter, unionBounds } from "@/lib/selection";
+import { elementCenter, selectionFrame, unionBounds } from "@/lib/selection";
 import {
   drawShapeRough, drawPencil, drawShapePathRough, drawArrowWithCaps,
   needsCapArrow, measureText, TEXT_LINE_HEIGHT,
 } from "@/lib/render";
-import { drawText, arrowLabelBox } from "@/features/library/render";
-import { libraryAdapter, fromLib } from "@/features/library/adapter";
-import { ShapeDrawController, useLibraryDrop } from "@/features/library/insert";
+import { boardLabelColor, drawShapeLabel, fitLabelShape, isBoardLabel, labelMeasureContext, layoutShapeLabel, preferredLabelFontSize } from "@/features/library/render";
+import { libraryAdapter, fromLib, rerouteBoundBoard } from "@/features/library/adapter";
+import { insertShape, ShapeDrawController, useLibraryDrop } from "@/features/library/insert";
 import type { LibElement } from "@/features/library/types";
-import { useThemeStore } from "@/lib/store/themeStore";
+import { canvasStrokeForTheme, useThemeStore } from "@/lib/store/themeStore";
 import { hitTestElement } from "@/lib/hitTest";
 import { useSelectInteraction } from "@/hooks/useSelectInteraction";
 import { useSelectionKeyboard } from "@/hooks/useSelectionKeyboard";
@@ -25,13 +28,7 @@ import { ContextMenu } from "./ContextMenu";
 import { TextEditor } from "./TextEditor";
 import type Konva from "konva";
 import { registerStage } from "@/lib/export/export";
-import { createImageElement, isImageFile } from "@/lib/image";
-import {
-  appendLocalLaserPoint,
-  beginLocalLaser,
-  clearLocalLaser,
-  endLocalLaser,
-} from "@/lib/laser";
+import { IMAGE_FILE_ACCEPT, createImageElement, isImageFile } from "@/lib/image";
 import { expandGroupSelection } from "@/lib/groups";
 import { viewportWorldRect, isElementVisible } from "@/lib/culling";
 import { ImageNode } from "./ImageNode";
@@ -54,20 +51,24 @@ function dashFor(style: BoardElement["strokeStyle"], sw: number): number[] | und
 }
 
 function ElementNode({
-  el,
+  el: source,
+  editingLabel,
   dimmed,
   hidden,
 }: {
   el: BoardElement;
+  editingLabel?: boolean;
   dimmed?: boolean;
   /** Viewport-culled (Phase 13): hidden via Konva visible, tagged `culled`
    *  so export can temporarily reveal it synchronously. */
   hidden?: boolean;
 }) {
+  const theme = useThemeStore((s) => s.theme);
+  const stroke = canvasStrokeForTheme(source.stroke, source.fill, theme);
+  const el = stroke === source.stroke ? source : { ...source, stroke };
   const opacity = dimmed ? el.opacity * 0.3 : el.opacity;
   const cullProps = { visible: !hidden, culled: hidden === true };
   // Label chips on library arrows need a theme-aware background.
-  const theme = useThemeStore((s) => s.theme);
   const labelBg = theme === "dark" ? "#121212" : "#faf9f6";
 
   // Wrap sceneFunc-drawn nodes (roughjs shapes, pencil) in a rotation
@@ -88,7 +89,10 @@ function ElementNode({
 
   // Closed shapes render through roughjs into Konva's scene context.
   if (el.type === "rectangle" || el.type === "diamond" || el.type === "ellipse") {
-    const draw = (ctx: Context) => drawShapeRough(ctx, el);
+    const draw = (ctx: Context) => {
+      drawShapeRough(ctx, el);
+      drawShapeLabel(ctx._context, el, labelBg, editingLabel);
+    };
     return (
       <KonvaShape
         sceneFunc={withRotation ? withRotation(draw) : draw}
@@ -103,15 +107,7 @@ function ElementNode({
   if (el.type === "shape") {
     const draw = (ctx: Context) => {
       drawShapePathRough(ctx, el);
-      if (el.text) {
-        drawText(ctx._context, el.text, el.x, el.y, el.width, el.height, {
-          fontSize: el.fontSize ?? 16,
-          align: el.labelAlign ?? "center",
-          valign: el.labelValign ?? "middle",
-          textColor: el.labelColor ?? el.stroke,
-          lineHeight: el.labelLineHeight,
-        });
-      }
+      drawShapeLabel(ctx._context, el, labelBg, editingLabel);
     };
     return (
       <KonvaShape
@@ -142,48 +138,26 @@ function ElementNode({
 
   switch (el.type) {
     case "line":
-      return (
-        <Line
-          points={el.points ?? []}
-          stroke={el.stroke}
-          strokeWidth={el.strokeWidth}
-          dash={dash}
-          lineCap={lineCap}
-          opacity={opacity}
-          listening={false}
-          {...rotProps}
-          {...cullProps}
-        />
-      );
     case "arrow": {
-      // Library/diagram arrows (caps, elbow polylines, labels) render through
-      // the custom scene func; plain two-point arrows keep the native node.
-      if (needsCapArrow(el)) {
-        const draw = (ctx: Context) => drawArrowWithCaps(ctx, el, { labelBg });
-        return (
-          <KonvaShape
-            sceneFunc={withRotation ? withRotation(draw) : draw}
-            opacity={opacity}
-            listening={false}
-            {...cullProps}
-          />
-        );
-      }
+      const label = (ctx: Context) => drawShapeLabel(ctx._context, el, labelBg, editingLabel);
+      const draw = (ctx: Context) => drawArrowWithCaps(ctx, el);
       return (
-        <Arrow
-          points={el.points ?? []}
-          stroke={el.stroke}
-          strokeWidth={el.strokeWidth}
-          dash={dash}
-          lineCap={lineCap}
-          opacity={opacity}
-          pointerLength={12}
-          pointerWidth={12}
-          fill={el.stroke} // arrowhead fills with stroke color, not shape fill
-          listening={false}
-          {...rotProps}
-          {...cullProps}
-        />
+        <>
+          {el.type === "line" ? (
+            <Line points={el.points ?? []} stroke={el.stroke} strokeWidth={el.strokeWidth} dash={dash} lineCap={lineCap}
+              opacity={opacity} listening={false} {...rotProps} {...cullProps} />
+          ) : needsCapArrow(el) ? (
+            <KonvaShape sceneFunc={withRotation ? withRotation(draw) : draw} opacity={opacity} listening={false} {...cullProps} />
+          ) : (
+            <Arrow points={el.points ?? []} stroke={el.stroke} strokeWidth={el.strokeWidth} dash={dash} lineCap={lineCap}
+              opacity={opacity} pointerLength={12} pointerWidth={12} fill={el.stroke}
+              listening={false} {...rotProps} {...cullProps} />
+          )}
+          {(el.text || editingLabel) && (
+            <KonvaShape sceneFunc={withRotation ? withRotation(label) : label}
+              opacity={opacity} listening={false} {...cullProps} />
+          )}
+        </>
       );
     }
     case "pencil": {
@@ -202,8 +176,11 @@ function ElementNode({
     case "text":
       return (
         <Text
-          x={el.x}
-          y={el.y}
+          x={center.x}
+          y={center.y}
+          offsetX={el.width / 2}
+          offsetY={el.height / 2}
+          rotation={el.rotation}
           text={el.text ?? ""}
           fontSize={el.fontSize ?? 20}
           fontFamily={el.fontFamily ?? "Inter"}
@@ -211,7 +188,6 @@ function ElementNode({
           lineHeight={TEXT_LINE_HEIGHT}
           opacity={opacity}
           listening={false}
-          {...rotProps}
           {...cullProps}
         />
       );
@@ -219,12 +195,16 @@ function ElementNode({
 }
 
 export function CanvasStage() {
+  const theme = useThemeStore((s) => s.theme);
   const activeTool = useUIStore(s => s.activeTool);
   const toolSettings = useUIStore(s => s.toolSettings);
   const viewport = useUIStore(s => s.viewport);
   const setViewport = useUIStore(s => s.setViewport);
+  const canEdit = useRoomStore(s => s.canEdit);
 
   const elements = useElementStore(s => s.elements);
+  const selectedIds = useUIStore(s => s.selectedIds);
+  const keyboardCanvas = useRef<HTMLDivElement>(null);
   const draft = useElementStore(s => s.draft);
   const startDraft = useElementStore(s => s.startDraft);
   const updateDraft = useElementStore(s => s.updateDraft);
@@ -237,8 +217,6 @@ export function CanvasStage() {
   const isDrawingRef = useRef(false);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
   const isErasingRef = useRef(false);
-  const isLaseringRef = useRef(false);
-  const laserPointerIdRef = useRef<number | null>(null);
   const eraseSetRef = useRef<Set<string>>(new Set());
   const [eraseSet, setEraseSet] = useState<Set<string>>(new Set());
 
@@ -280,7 +258,7 @@ export function CanvasStage() {
   const select = useSelectInteraction();
   useSelectionKeyboard();
   useUndoKeyboard();
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState({ x: 0, y: 0, open: false });
 
   const stageRef = useRef<Konva.Stage>(null);
   useEffect(() => {
@@ -291,17 +269,6 @@ export function CanvasStage() {
       if (cursorTimerRef.current) clearTimeout(cursorTimerRef.current);
     };
   }, []);
-
-  // Laser strokes are transient and disappear when another tool is selected.
-  useEffect(() => {
-    if (activeTool !== "laser") {
-      isLaseringRef.current = false;
-      laserPointerIdRef.current = null;
-      endLocalLaser();
-      clearLocalLaser();
-      setLocalCursor(null);
-    }
-  }, [activeTool]);
 
   // ---- Image insertion (Phase 11) ----
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -356,8 +323,16 @@ export function CanvasStage() {
   // pointerdown race (both can fire for one click-away).
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const editingTextIdRef = useRef<string | null>(null);
+  const [labelDraft, setLabelDraft] = useState<string | null>(null);
+  const labelDraftRef = useRef<string | null>(null);
+  const [labelFontSize, setLabelFontSize] = useState<number>();
 
   const beginTextEdit = (id: string) => {
+    const target = useElementStore.getState().elements.find((element) => element.id === id);
+    const label = target && isBoardLabel(target) ? target.text ?? "" : null;
+    setLabelFontSize(target && isBoardLabel(target) ? preferredLabelFontSize(target) : undefined);
+    labelDraftRef.current = label;
+    setLabelDraft(label);
     editingTextIdRef.current = id;
     setEditingTextId(id);
   };
@@ -370,10 +345,30 @@ export function CanvasStage() {
   const commitTextEdit = (): boolean => {
     const id = editingTextIdRef.current;
     if (!id) return false;
+    const label = labelDraftRef.current;
+    labelDraftRef.current = null;
+    setLabelDraft(null);
     editingTextIdRef.current = null;
     setEditingTextId(null);
 
     const store = useElementStore.getState();
+    if (label !== null) {
+      const current = store.elements.find((element) => element.id === id);
+      const text = label.trim() ? label : "";
+      if (current && !current.locked) {
+        const fitted = fitLabelShape(current, text, labelFontSize);
+        const resized = fitted.width !== current.width || fitted.height !== current.height;
+        if (resized || text !== (current.text ?? "")) {
+          const change = { id, patch: { text, x: fitted.x, y: fitted.y, width: fitted.width, height: fitted.height,
+            ...(fitted.fontSize !== undefined && { fontSize: fitted.fontSize }) } };
+          const connectors = resized ? rerouteBoundBoard(store.elements, new Set([id]), [change]) : [];
+          undoManager.stopCapturing();
+          store.updateElements([change, ...connectors]);
+          undoManager.stopCapturing();
+        }
+      }
+      return true;
+    }
     if (store.draft?.id === id) {
       const newId = store.commitDraft(); // null when the text was empty
       if (newId) {
@@ -400,6 +395,11 @@ export function CanvasStage() {
   const handleTextEditChange = (text: string) => {
     const id = editingTextIdRef.current;
     if (!id) return;
+    if (labelDraftRef.current !== null) {
+      labelDraftRef.current = text;
+      setLabelDraft(text);
+      return;
+    }
     const store = useElementStore.getState();
     if (store.draft?.id === id) {
       const d = store.draft;
@@ -408,12 +408,6 @@ export function CanvasStage() {
     } else {
       const el = store.elements.find((e) => e.id === id);
       if (!el) return;
-      // Shape labels & arrow labels live inside fixed geometry — only the
-      // text changes (no resize like standalone text elements).
-      if (el.type === "shape" || el.type === "arrow" || el.type === "line") {
-        store.updateElements([{ id, patch: { text } }]);
-        return;
-      }
       const m = measureText(text, el.fontSize ?? 20, el.fontFamily ?? "Inter");
       store.updateElements([{ id, patch: { text, width: m.width, height: m.height } }]);
     }
@@ -440,19 +434,21 @@ export function CanvasStage() {
         break;
       }
     }
-    setContextMenu(pos);
+    setContextMenu({ ...pos, open: true });
   };
 
   // Union bounds of the current selection (for the selection UI)
   const selectedEls = elements.filter((el) => select.selectedIds.includes(el.id));
-  const selectionBounds =
-    selectedEls.length > 0 ? unionBounds(selectedEls) : null;
+  const selection = selectedEls.length ? selectionFrame(selectedEls) : null;
 
   // The text element (draft or committed) currently open in the textarea
   const editingEl = editingTextId
     ? draft?.id === editingTextId
       ? draft
       : elements.find((el) => el.id === editingTextId) ?? null
+    : null;
+  const fittedLabel = editingEl && labelDraft !== null && isBoardLabel(editingEl)
+    ? fitLabelShape(editingEl, labelDraft, labelFontSize)
     : null;
 
   const addErased = (ids: string[]) => {
@@ -487,8 +483,8 @@ export function CanvasStage() {
   // Keyboard listeners for Spacebar panning + Esc to cancel
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.code === "Space" && !e.repeat) setIsSpacePressed(true);
+      if (!isCanvasShortcut(e)) return;
+      if (e.code === "Space" && !e.repeat) { e.preventDefault(); setIsSpacePressed(true); }
       if (e.key === "Escape") {
         // Cancel in-progress draft, library shape draw, or erase
         if (isShapeDrawingRef.current) {
@@ -508,13 +504,6 @@ export function CanvasStage() {
           isErasingRef.current = false;
           eraseSetRef.current = new Set();
           setEraseSet(new Set());
-        }
-        if (isLaseringRef.current || useUIStore.getState().activeTool === "laser") {
-          isLaseringRef.current = false;
-          laserPointerIdRef.current = null;
-          endLocalLaser();
-          clearLocalLaser();
-          setLocalCursor(null);
         }
       }
     };
@@ -537,6 +526,7 @@ export function CanvasStage() {
   // trackpad events don't operate on a stale closure between renders.
   const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
+    if (labelDraftRef.current !== null) return;
     const stage = e.target.getStage();
     if (!stage) return;
 
@@ -584,10 +574,6 @@ export function CanvasStage() {
       eraseSetRef.current = new Set();
       setEraseSet(new Set());
     }
-    if (isLaseringRef.current) {
-      isLaseringRef.current = false;
-      endLocalLaser();
-    }
     if (isPanning) setIsPanning(false);
     select.cancel();
   };
@@ -595,7 +581,7 @@ export function CanvasStage() {
   const touchPair = (t: TouchList): [Touch, Touch] => [t[0], t[1]];
 
   const onTouchStart = (e: KonvaEventObject<TouchEvent>) => {
-    if (e.evt.touches.length < 2) return;
+    if (labelDraftRef.current !== null || e.evt.touches.length < 2) return;
     abortActiveGesture();
     const [t1, t2] = touchPair(e.evt.touches);
     pinchRef.current = {
@@ -626,6 +612,8 @@ export function CanvasStage() {
 
   // Drag handlers for Hand Tool or Spacebar
   const isHandMode = activeTool === "hand" || isSpacePressed;
+  const canvasCursor = isHandMode ? (isPanning ? "grabbing" : "grab") :
+    activeTool === "text" ? "text" : activeTool === "select" ? "default" : "crosshair";
 
   // Viewport culling (Phase 13): world rect currently on screen + margin.
   // Offscreen ElementNodes get Konva visible=false (exportPNG re-shows them).
@@ -645,7 +633,92 @@ export function CanvasStage() {
       .map((el) => el.id);
   };
 
+  const insertTextAt = (p: { x: number; y: number }) => {
+    const s = toolSettings;
+    startDraft({
+      type: "text",
+      x: p.x,
+      y: p.y,
+      width: 0,
+      height: 0,
+      points: null,
+      stroke: s.stroke,
+      strokeWidth: s.strokeWidth,
+      strokeStyle: s.strokeStyle,
+      fill: s.fill,
+      opacity: s.opacity,
+      sloppiness: s.sloppiness,
+      edges: s.edges,
+      rotation: 0,
+      text: "",
+      fontSize: s.fontSize,
+      fontFamily: s.fontFamily,
+    });
+    const newDraft = useElementStore.getState().draft;
+    if (newDraft) beginTextEdit(newDraft.id);
+  };
+
+  const handleCanvasKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
+    if (ctrlKey || metaKey || event.nativeEvent.isComposing) return;
+    if (key === "ContextMenu" || (shiftKey && key === "F10")) {
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      setContextMenu({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, open: true });
+      return;
+    }
+    const selected = elements.find((element) => element.id === selectedIds[0]);
+    const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key);
+    if (elements.length && (key === "Home" || key === "End" || (arrow && (altKey || !selected || !canEdit)))) {
+      event.preventDefault();
+      const direction = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+      const index = selected ? elements.indexOf(selected) : direction === 1 ? -1 : 0;
+      const next = key === "Home" ? elements[0] : key === "End" ? elements.at(-1) :
+        elements[(index + direction + elements.length) % elements.length];
+      if (next) {
+        useUIStore.getState().setActiveTool("select");
+        useUIStore.getState().setSelectedIds([next.id]);
+        const bounds = unionBounds([next]);
+        const vp = useUIStore.getState().viewport;
+        if (!isElementVisible(next, viewportWorldRect(vp, dimensions.width, dimensions.height))) {
+          setViewport({ x: dimensions.width / 2 - (bounds.x + bounds.width / 2) * vp.zoom,
+            y: dimensions.height / 2 - (bounds.y + bounds.height / 2) * vp.zoom });
+        }
+      }
+      return;
+    }
+    if (key !== "Enter" || !canEdit || altKey || shiftKey) return;
+    event.preventDefault();
+    if (activeTool === "select" && selected && !selected.locked &&
+      ["rectangle", "diamond", "ellipse", "shape", "text", "line", "arrow"].includes(selected.type)) {
+      beginTextEdit(selected.id);
+      return;
+    }
+    const center = stageCenterWorld();
+    if (activeTool === "text") insertTextAt(center);
+    else if (activeTool === "image") {
+      insertAtRef.current = center;
+      imageInputRef.current?.click();
+    } else if (activeTool === "library" && libraryShape) insertShape(libraryAdapter, libraryShape, center);
+    else if (isDrawable(activeTool) && activeTool !== "pencil") {
+      const { stroke, strokeWidth, strokeStyle, fill, opacity, sloppiness, edges } = toolSettings;
+      const isLine = activeTool === "line" || activeTool === "arrow";
+      startDraft({ type: activeTool, x: center.x - 60, y: center.y - 35,
+        width: 120, height: isLine ? 0 : 70,
+        points: isLine ? [center.x - 60, center.y, center.x + 60, center.y] : null,
+        stroke, strokeWidth, strokeStyle, fill, opacity, sloppiness, edges, rotation: 0 });
+      useElementStore.getState().commitDraft();
+    }
+  };
+
   const handlePointerDown = (e: KonvaEventObject<MouseEvent>) => {
+    if (labelDraftRef.current !== null) {
+      if (e.evt.button === 0) {
+        commitTextEdit();
+        keyboardCanvas.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
     // Pan: hand tool, spacebar, or middle click
     if (isHandMode || e.evt.button === 1 /* middle click */) {
       setIsPanning(true);
@@ -658,7 +731,12 @@ export function CanvasStage() {
 
     // Finish any in-progress text edit before handling a new pointer-down.
     // A newly placed text consumes this click (tool already switched to select).
-    if (commitTextEdit()) return;
+    const committed = commitTextEdit();
+    keyboardCanvas.current?.focus({ preventScroll: true });
+    if (committed) return;
+
+    // Viewers may select/pan/point, but no pointer path may start an edit.
+    if (!canEdit && activeTool !== "select") return;
 
     // Select tool: click/shift-click, marquee, move, resize, rotate
     if (activeTool === "select") {
@@ -675,24 +753,6 @@ export function CanvasStage() {
       const hits = collectHits(toWorld(pos));
       eraseSetRef.current = new Set(hits);
       setEraseSet(new Set(hits));
-      return;
-    }
-
-    // Laser: click-drag leaves a fading trail (never touches the board)
-    if (activeTool === "laser") {
-      const stage = e.target.getStage();
-      const pos = stage?.getPointerPosition();
-      if (!pos) return;
-      const pointer = e.evt as PointerEvent;
-      if (typeof pointer.pointerId === "number") {
-        laserPointerIdRef.current = pointer.pointerId;
-        (pointer.currentTarget as Element | null)?.setPointerCapture?.(pointer.pointerId);
-      }
-      isLaseringRef.current = true;
-      beginLocalLaser();
-      const world = toWorld(pos);
-      appendLocalLaserPoint(world);
-      broadcastCursor(world);
       return;
     }
 
@@ -720,7 +780,7 @@ export function CanvasStage() {
       return;
     }
 
-    // Text tool: click existing text to edit it, otherwise place a new box
+    // Text tool: edit the text or shape under the pointer, or place new text.
     if (activeTool === "text") {
       const stage = e.target.getStage();
       const pos = stage?.getPointerPosition();
@@ -729,33 +789,14 @@ export function CanvasStage() {
       const tol = 4 / useUIStore.getState().viewport.zoom;
       const els = useElementStore.getState().elements;
       for (let i = els.length - 1; i >= 0; i--) {
-        if (els[i].type === "text" && hitTestElement(els[i], p, tol)) {
-          beginTextEdit(els[i].id);
+        const element = els[i];
+        if (!element.locked && (element.type === "text" || isBoardLabel(element)) && hitTestElement(element, p, tol)) {
+          useUIStore.getState().setSelectedIds([element.id]);
+          beginTextEdit(element.id);
           return;
         }
       }
-      const s = toolSettings;
-      startDraft({
-        type: "text",
-        x: p.x,
-        y: p.y,
-        width: 0,
-        height: 0,
-        points: null,
-        stroke: s.stroke,
-        strokeWidth: s.strokeWidth,
-        strokeStyle: s.strokeStyle,
-        fill: s.fill,
-        opacity: s.opacity,
-        sloppiness: s.sloppiness,
-        edges: s.edges,
-        rotation: 0,
-        text: "",
-        fontSize: s.fontSize,
-        fontFamily: s.fontFamily,
-      });
-      const newDraft = useElementStore.getState().draft;
-      if (newDraft) beginTextEdit(newDraft.id);
+      insertTextAt(p);
       return;
     }
 
@@ -793,18 +834,16 @@ export function CanvasStage() {
   // Double-click a text element, library shape, or labeled arrow (select tool)
   // → edit its label in place.
   const handleDblClick = (e: KonvaEventObject<MouseEvent>) => {
+    if (!canEdit) return;
     if (activeTool !== "select") return;
     const pos = e.target.getStage()?.getPointerPosition();
     if (!pos) return;
     const p = toWorld(pos);
     const tol = 4 / useUIStore.getState().viewport.zoom;
     const els = useElementStore.getState().elements;
-    const editable = (el: BoardElement) =>
-      el.type === "text" ||
-      el.type === "shape" ||
-      ((el.type === "arrow" || el.type === "line") && el.text !== undefined);
+    const editable = (el: BoardElement) => el.type === "text" || isBoardLabel(el);
     for (let i = els.length - 1; i >= 0; i--) {
-      if (editable(els[i]) && hitTestElement(els[i], p, tol)) {
+      if (!els[i].locked && editable(els[i]) && hitTestElement(els[i], p, tol)) {
         useUIStore.getState().setSelectedIds([els[i].id]);
         beginTextEdit(els[i].id);
         return;
@@ -828,10 +867,8 @@ export function CanvasStage() {
     // Share our pointer with peers in the room (world coords).
     if (pos) broadcastCursor(toWorld(pos));
 
-    // Laser: extend the trail while dragging (awareness rides the cursor channel)
-    if (isLaseringRef.current && pos) appendLocalLaserPoint(toWorld(pos));
-
     // Select tool drag (move/resize/rotate/marquee)
+    if (stage) stage.container().style.cursor = activeTool === "select" && canEdit && !isHandMode ? select.cursorAt(e) : canvasCursor;
     if (activeTool === "select") {
       select.onPointerMove(e);
       return;
@@ -885,10 +922,12 @@ export function CanvasStage() {
     if (isPanning) {
       setIsPanning(false);
       const stage = containerRef.current?.querySelector("canvas")?.parentElement;
-      if (stage) stage.style.cursor = isHandMode ? "grab" : "crosshair";
+      if (stage) stage.style.cursor = isHandMode ? "grab" : canvasCursor;
     }
     if (activeTool === "select") {
       select.onPointerUp(e);
+      const stage = e.target.getStage();
+      if (stage) stage.container().style.cursor = canEdit && !isHandMode ? select.cursorAt(e) : canvasCursor;
       // Close the capture window so the next drag is a separate undo step.
       undoManager.stopCapturing();
       return;
@@ -911,19 +950,6 @@ export function CanvasStage() {
       undoManager.stopCapturing();
       return;
     }
-    if (isLaseringRef.current) {
-      isLaseringRef.current = false;
-      const pointer = e.evt as PointerEvent;
-      if (laserPointerIdRef.current !== null) {
-        (pointer.currentTarget as Element | null)?.releasePointerCapture?.(laserPointerIdRef.current);
-      }
-      laserPointerIdRef.current = null;
-      endLocalLaser();
-      // One final awareness update so peers' trails stop at the last point.
-      const stage = e.target.getStage();
-      const pos = stage?.getPointerPosition();
-      if (pos) broadcastCursor(toWorld(pos));
-    }
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
       drawStartRef.current = null;
@@ -937,7 +963,7 @@ export function CanvasStage() {
   const baseSpacing = 20;
   const spacing = baseSpacing * viewport.zoom;
   // Dot radius scales with zoom too, clamped so it stays subtle
-  const dotRadius = Math.min(Math.max(viewport.zoom, 0.75), 3);
+  const dotRadius = Math.min(Math.max(viewport.zoom, 0.75), 2);
   // Compute standard background position to remain fixed on world geometry
   // Modulo spacing to prevent giant pixel shifts if coordinates grow large
   const bgPosX = viewport.x % spacing;
@@ -946,7 +972,7 @@ export function CanvasStage() {
   return (
     <div
       ref={containerRef}
-      className="absolute inset-0 bg-canvas overflow-hidden"
+      className="pointer-events-auto absolute inset-0 bg-canvas overflow-hidden"
       onContextMenu={handleContextMenu}
       onDragOver={(e) => {
         e.preventDefault(); // allow dropping image files
@@ -964,7 +990,7 @@ export function CanvasStage() {
         void insertImageFile(file, at);
       }}
       style={{
-        cursor: isHandMode ? (isPanning ? "grabbing" : "grab") : "crosshair",
+        cursor: canvasCursor,
         // Touch (Phase 13): keep the browser from scrolling/zooming the page
         // so drags, pinch, and drawing reach the stage instead.
         touchAction: "none",
@@ -973,6 +999,31 @@ export function CanvasStage() {
         backgroundPosition: `${bgPosX}px ${bgPosY}px`,
       }}
     >
+      <p id="canvas-instructions" className="sr-only">
+        Use arrows to select the first element, or Option or Alt plus arrows to move between elements.
+        Use arrows to nudge a selected element and hold Shift for larger steps.
+        Press Delete to remove, or Enter to edit its label or place the active drawing tool.
+        Press Shift+F10 for canvas actions. Press Tab to leave the canvas.
+      </p>
+      <div
+        id={CANVAS_ID}
+        ref={keyboardCanvas}
+        tabIndex={0}
+        role={elements.length ? "listbox" : "group"}
+        aria-label="Whiteboard canvas"
+        aria-describedby="canvas-instructions"
+        aria-multiselectable={elements.length ? true : undefined}
+        aria-activedescendant={elements.some((element) => element.id === selectedIds[0]) ? `canvas-element-${selectedIds[0]}` : undefined}
+        onKeyDown={handleCanvasKey}
+        className="pointer-events-none absolute inset-0 z-overlay"
+      >
+        {elements.map((element, index) => (
+          <div key={element.id} id={`canvas-element-${element.id}`} role="option"
+            aria-selected={selectedIds.includes(element.id)} className="sr-only">
+            {elementKindLabel(element)} {index + 1}{element.text ? `, ${element.text}` : ""}
+          </div>
+        ))}
+      </div>
       <Stage
         ref={stageRef}
         width={dimensions.width}
@@ -991,23 +1042,25 @@ export function CanvasStage() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={(e) => {
-          if (!isLaseringRef.current) handlePointerUp(e);
+          handlePointerUp(e);
           broadcastCursor(null);
         }}
         onDblClick={handleDblClick}
         x={viewport.x}
         y={viewport.y}
+        style={{ cursor: canvasCursor }}
         scaleX={viewport.zoom}
         scaleY={viewport.zoom}
       >
         <Layer>
           {elements.map((el) =>
-            el.id === editingTextId ? null : (
+            el.id === editingTextId && !isBoardLabel(el) ? null : (
               <ElementNode
                 key={el.id}
-                el={el}
+                el={fittedLabel?.id === el.id ? fittedLabel : el}
+                editingLabel={el.id === editingTextId}
                 dimmed={eraseSet.has(el.id)}
-                hidden={!isElementVisible(el, cullRect)}
+                hidden={!isElementVisible(fittedLabel?.id === el.id ? fittedLabel : el, cullRect)}
               />
             )
           )}
@@ -1025,7 +1078,9 @@ export function CanvasStage() {
         {/* Helper layer for selection UI (bbox, handles, marquee) */}
         <Layer>
           <SelectionLayer
-            bounds={select.selectedIds.length > 0 ? selectionBounds : null}
+            bounds={fittedLabel ? unionBounds([fittedLabel]) : selection?.bounds ?? null}
+            rotation={fittedLabel ? 0 : selection?.rotation}
+            editingStroke={editingEl && isBoardLabel(editingEl) ? editingEl.stroke : undefined}
             marquee={select.marquee}
             scale={1 / viewport.zoom}
           />
@@ -1034,65 +1089,41 @@ export function CanvasStage() {
       {editingEl &&
         (() => {
           const el = editingEl;
-          const world = { x: el.x, y: el.y };
-          let width = el.width;
-          let height = el.height;
-          let fontSize = el.fontSize ?? toolSettings.fontSize;
-          let color = el.stroke;
-          let align: "left" | "center" = "left";
-          if (el.type === "shape") {
-            // Shape label: centered text inside the shape's own bbox.
-            color = el.labelColor ?? el.stroke;
-            align = el.labelAlign === "left" ? "left" : "center";
-            fontSize = el.fontSize ?? 16;
-          }
-          if (
-            (el.type === "arrow" || el.type === "line") &&
-            (el.points?.length ?? 0) >= 4
-          ) {
-            // Arrow label: overlay the chip at the middle segment.
-            const raw = el.points ?? [];
-            const pts: Array<{ x: number; y: number }> = [];
-            for (let i = 0; i + 1 < raw.length; i += 2) {
-              pts.push({ x: raw[i], y: raw[i + 1] });
-            }
-            const box = arrowLabelBox(pts, el.text ?? "");
-            world.x = box.mx - box.tw / 2;
-            world.y = box.my - box.th / 2;
-            width = box.tw;
-            height = box.th;
-            fontSize = 13;
-            align = "center";
-          }
+          const isLabel = isBoardLabel(el) && labelDraft !== null;
+          const live = fittedLabel ?? el;
+          const layout = isLabel ? layoutShapeLabel(labelMeasureContext(), live) : null;
+          const background = theme === "dark" ? "#121212" : "#faf9f6";
           return (
             <TextEditor
               key={editingTextId}
-              text={el.text ?? ""}
-              world={world}
-              width={width}
-              height={height}
-              fontSize={fontSize}
-              fontFamily={el.fontFamily ?? toolSettings.fontFamily}
-              color={color}
-              align={align}
+              text={live.text ?? ""}
+              world={layout ? { x: layout.bounds.x, y: layout.top } : { x: el.x, y: el.y }}
+              width={layout?.bounds.width ?? el.width}
+              height={layout?.height ?? el.height}
+              fontSize={layout?.fontSize ?? el.fontSize ?? toolSettings.fontSize}
+              fontFamily={layout?.fontFamily ?? el.fontFamily ?? toolSettings.fontFamily}
+              labelLineHeight={layout?.lineHeight}
+              shapeLabel={isLabel}
+              labelRotation={isLabel ? { degrees: el.rotation, pivot: elementCenter(live) } : undefined}
+              color={isLabel ? boardLabelColor(el, background) : canvasStrokeForTheme(el.stroke, el.fill, theme)}
+              align={layout?.align ?? "left"}
               viewport={viewport}
               onChange={handleTextEditChange}
               onCommit={commitTextEdit}
+              onKeyboardCommit={() => keyboardCanvas.current?.focus({ preventScroll: true })}
             />
           );
         })()}
-      {contextMenu && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
+      <ContextMenu
+        {...contextMenu}
+        onOpenChange={(open) => setContextMenu((current) => ({ ...current, open }))}
+        restoreFocus={() => keyboardCanvas.current?.focus({ preventScroll: true })}
+      />
       {/* Image picker for the image tool (Phase 11) */}
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*"
+        accept={IMAGE_FILE_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];

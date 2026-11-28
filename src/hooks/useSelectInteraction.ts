@@ -10,7 +10,11 @@ import {
   type Rect,
   type HandleId,
   HANDLES,
-  unionBounds,
+  ROTATION_HANDLE_OFFSET,
+  SELECTION_HANDLE_HIT_RADIUS,
+  selectionHandlePositions,
+  selectionFrame,
+  rotatePointDeg,
   marqueeIntersects,
   resizeDrag,
   translatePatch,
@@ -21,7 +25,10 @@ import { hitTestElement } from "@/lib/hitTest";
 import { expandGroupSelection } from "@/lib/groups";
 import { rerouteBoundBoard } from "@/features/library/adapter";
 
-const HANDLE_HIT_R = 6; // screen px
+const RESIZE_CURSOR: Record<HandleId, string> = {
+  nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize",
+  e: "ew-resize", w: "ew-resize", n: "ns-resize", s: "ns-resize",
+};
 const CLICK_SLOP = 3; // screen px — drag smaller than this counts as click
 
 type SelectDrag =
@@ -33,7 +40,7 @@ type SelectDrag =
       /** Plain-click target set: selection narrows to this on a no-move click. */
       clickTarget?: string[];
     }
-  | { kind: "resize"; handle: HandleId; bounds: Rect; startPointer: Point; snapshot: BoardElement[] }
+  | { kind: "resize"; handle: HandleId; bounds: Rect; rotation: number; startPointer: Point; snapshot: BoardElement[] }
   | { kind: "rotate"; pivot: Point; startPointer: Point; snapshot: BoardElement[] }
   | null;
 
@@ -69,6 +76,7 @@ export function useSelectInteraction() {
 
   const selectedElements = (): BoardElement[] => {
     const ids = new Set(useUIStore.getState().selectedIds);
+    if (ids.size === 0) return [];
     return useElementStore.getState().elements.filter((el) => ids.has(el.id));
   };
 
@@ -90,25 +98,17 @@ export function useSelectInteraction() {
     e: KonvaEventObject<MouseEvent>
   ): "rotate" | HandleId | null => {
     const sel = selectedElements();
-    if (sel.length === 0) return null;
-    const b = unionBounds(sel);
+    if (sel.length === 0 || sel.some((element) => element.locked)) return null;
+    const { bounds: b, rotation } = selectionFrame(sel);
+    const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 
     // Rotate handle: top-center, 30px above the box
-    const rotateAt = { x: b.x + b.width / 2, y: b.y - 30 / useUIStore.getState().viewport.zoom };
-    if (screenDist(e, rotateAt) <= HANDLE_HIT_R + 2) return "rotate";
+    const rotateAt = { x: b.x + b.width / 2, y: b.y - ROTATION_HANDLE_OFFSET / useUIStore.getState().viewport.zoom };
+    if (screenDist(e, rotatePointDeg(rotateAt, center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS + 2) return "rotate";
 
-    const positions: Record<HandleId, Point> = {
-      nw: { x: b.x, y: b.y },
-      n: { x: b.x + b.width / 2, y: b.y },
-      ne: { x: b.x + b.width, y: b.y },
-      e: { x: b.x + b.width, y: b.y + b.height / 2 },
-      se: { x: b.x + b.width, y: b.y + b.height },
-      s: { x: b.x + b.width / 2, y: b.y + b.height },
-      sw: { x: b.x, y: b.y + b.height },
-      w: { x: b.x, y: b.y + b.height / 2 },
-    };
+    const positions = selectionHandlePositions(b);
     for (const id of HANDLES) {
-      if (screenDist(e, positions[id]) <= HANDLE_HIT_R) return id;
+      if (screenDist(e, rotatePointDeg(positions[id], center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS) return id;
     }
     return null;
   };
@@ -122,7 +122,7 @@ export function useSelectInteraction() {
     const control = controlAt(e);
     if (control === "rotate") {
       const sel = selectedElements();
-      const b = unionBounds(sel);
+      const { bounds: b } = selectionFrame(sel);
       dragRef.current = {
         kind: "rotate",
         pivot: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
@@ -136,7 +136,7 @@ export function useSelectInteraction() {
       dragRef.current = {
         kind: "resize",
         handle: control,
-        bounds: unionBounds(sel),
+        ...selectionFrame(sel),
         startPointer: p,
         snapshot: sel.map((el) => ({ ...el, points: el.points ? [...el.points] : null })),
       };
@@ -216,16 +216,27 @@ export function useSelectInteraction() {
         return true;
       }
       case "resize": {
-        const { anchor, sx, sy } = resizeDrag(
-          drag.bounds,
-          drag.handle,
-          p,
-          e.evt.shiftKey
-        );
-        const patches = drag.snapshot.map((el) => ({
-          id: el.id,
-          patch: scalePatch(el, anchor, sx, sy),
-        }));
+        const { bounds, rotation } = drag;
+        const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+        const start = rotatePointDeg(drag.startPointer, center, -rotation);
+        const pointer = rotatePointDeg(p, center, -rotation);
+        const handle = selectionHandlePositions(bounds)[drag.handle];
+        const { anchor, sx, sy } = resizeDrag(bounds, drag.handle, {
+          x: handle.x + pointer.x - start.x,
+          y: handle.y + pointer.y - start.y,
+        }, e.evt.shiftKey);
+        const patches = drag.snapshot.map((el) => {
+          const patch = scalePatch(el, anchor, sx, sy);
+          if (rotation && patch.x !== undefined && patch.y !== undefined &&
+              patch.width !== undefined && patch.height !== undefined) {
+            const nextCenter = rotatePointDeg(
+              { x: patch.x + patch.width / 2, y: patch.y + patch.height / 2 }, center, rotation
+            );
+            patch.x = nextCenter.x - patch.width / 2;
+            patch.y = nextCenter.y - patch.height / 2;
+          }
+          return { id: el.id, patch };
+        });
         const moved = new Set(patches.map((pt) => pt.id));
         const bound = rerouteBoundBoard(store.elements, moved, patches);
         store.updateElements([...patches, ...bound]);
@@ -305,5 +316,19 @@ export function useSelectInteraction() {
     setMarquee(null);
   };
 
-  return { marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp, cancel };
+  const cursorAt = (e: KonvaEventObject<MouseEvent>) => {
+    const drag = dragRef.current;
+    if (drag?.kind === "resize") return RESIZE_CURSOR[drag.handle];
+    if (drag?.kind === "rotate") return "grabbing";
+    if (drag?.kind === "move") return "move";
+    if (drag?.kind === "marquee") return "crosshair";
+    const control = controlAt(e);
+    if (control === "rotate") return "grab";
+    if (control) return RESIZE_CURSOR[control];
+    const point = toWorldFromEvent(e);
+    if (point && selectedElements().some((element) => !element.locked && hitTestElement(element, point, 4 / useUIStore.getState().viewport.zoom))) return "move";
+    return "default";
+  };
+
+  return { cursorAt, marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp, cancel };
 }

@@ -4,6 +4,7 @@ import {
   elementCorners,
   elementLocalRect,
   unionBounds,
+  selectionFrame,
   marqueeIntersects,
   resizeDrag,
   translatePatch,
@@ -44,6 +45,15 @@ describe("rotatePointDeg", () => {
 
   it("0° is identity", () => {
     expect(rotatePointDeg({ x: 3, y: 7 }, { x: 1, y: 1 }, 0)).toEqual({ x: 3, y: 7 });
+  });
+});
+
+describe("selection frame", () => {
+  it("follows the angle of a single text element and uses union bounds for multiple elements", () => {
+    const text = rect({ type: "text", rotation: 30 });
+    expect(selectionFrame([text])).toEqual({ bounds: elementLocalRect(text), rotation: 30 });
+    const elements = [text, rect({ id: "r2", x: 150 })];
+    expect(selectionFrame(elements)).toEqual({ bounds: unionBounds(elements), rotation: 0 });
   });
 });
 
@@ -122,6 +132,19 @@ describe("resizeDrag", () => {
     expect(anchor).toEqual({ x: 0, y: 0 });
     expect(sx).toBeCloseTo(2, 10);
     expect(sy).toBeCloseTo(1.5, 10);
+  });
+
+  it("keeps the opposite corner fixed when the pointer crosses one or both axes", () => {
+    const element = rect();
+    const bounds = elementLocalRect(element);
+    const horizontal = resizeDrag(bounds, "nw", { x: 130, y: 20 }, false);
+    expect(scalePatch(element, horizontal.anchor, horizontal.sx, horizontal.sy)).toEqual({
+      x: 100, y: 20, width: 30, height: 30,
+    });
+    const diagonal = resizeDrag(bounds, "nw", { x: 130, y: 80 }, false);
+    expect(scalePatch(element, diagonal.anchor, diagonal.sx, diagonal.sy)).toEqual({
+      x: 100, y: 50, width: 30, height: 30,
+    });
   });
 
   it("shift keeps the ratio", () => {

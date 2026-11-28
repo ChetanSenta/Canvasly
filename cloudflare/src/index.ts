@@ -3,6 +3,7 @@ import { Signaling } from "./signaling";
 export { Signaling };
 
 export interface Env {
+  ALLOWED_ORIGINS?: string;
   SIGNALING: DurableObjectNamespace;
 }
 
@@ -16,6 +17,11 @@ export interface Env {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const origins = (env.ALLOWED_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
+      const origin = request.headers.get("Origin");
+      if (origins.length > 0 && (!origin || !origins.includes(origin))) {
+        return new Response("Origin is not allowed", { status: 403 });
+      }
       const id = env.SIGNALING.idFromName("global");
       return env.SIGNALING.get(id).fetch(request);
     }

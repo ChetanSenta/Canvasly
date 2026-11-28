@@ -1,8 +1,10 @@
 import { nanoid } from "nanoid";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { measureText } from "@/lib/render";
 import { translatePatch } from "@/lib/selection";
 import { outermostGroupId, remapGroupIds } from "@/lib/groups";
+import { fitLabelShape, isBoardLabel, preferredLabelFontSize } from "@/features/library/render";
 import { rerouteBoundBoard } from "@/features/library/adapter";
 import { undoManager } from "@/lib/collab/undo";
 
@@ -172,8 +174,34 @@ export function ungroupSelection(): void {
 export function applyStyleToSelection(patch: Partial<BoardElement>): void {
   const { selectedIds } = useUIStore.getState();
   const { elements } = useElementStore.getState();
+  const resizedIds = new Set<string>();
   const patches = elements
     .filter((el) => selectedIds.includes(el.id))
-    .map((el) => ({ id: el.id, patch }));
-  if (patches.length > 0) useElementStore.getState().updateElements(patches);
+    .map((el) => {
+      if (isBoardLabel(el) && el.text && patch.fontFamily !== undefined && patch.fontFamily !== el.fontFamily) {
+        const fitted = fitLabelShape({ ...el, ...patch }, el.text, preferredLabelFontSize(el));
+        if (fitted.width !== el.width || fitted.height !== el.height) {
+          resizedIds.add(el.id);
+          const { x, y, width, height, fontSize } = fitted;
+          return { id: el.id, patch: { ...patch, x, y, width, height, fontSize } };
+        }
+      }
+      if (el.type !== "text" || (patch.fontSize === undefined && patch.fontFamily === undefined)) {
+        return { id: el.id, patch };
+      }
+      const dimensions = measureText(
+        patch.text ?? el.text ?? "",
+        patch.fontSize ?? el.fontSize ?? 20,
+        patch.fontFamily ?? el.fontFamily ?? "Inter",
+      );
+      return { id: el.id, patch: { ...patch, ...dimensions } };
+    });
+  if (patches.length > 0) {
+    const connectors = resizedIds.size ? rerouteBoundBoard(elements, resizedIds, patches) : [];
+    const updates = new Map(patches.map(({ id, patch }) => [id, patch]));
+    for (const { id, patch } of connectors) {
+      updates.set(id, { ...updates.get(id), ...patch });
+    }
+    useElementStore.getState().updateElements(Array.from(updates, ([id, patch]) => ({ id, patch })));
+  }
 }

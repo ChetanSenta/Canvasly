@@ -2,7 +2,10 @@
 /* =====================================================================
    SHAPE + DIAGRAM LIBRARY — section 7: React UI + hotkeys
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { X } from "lucide-react";
+import { Tabs } from "@base-ui/react/tabs";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { CanvasAdapter } from "./types";
 import { SHAPES, SHAPE_MAP, CATEGORIES, type Category } from "./shapes";
 import { DIAGRAMS, SAMPLE_SQL, sqlToSchema } from "./diagrams";
@@ -33,6 +36,7 @@ export function LibraryPanel({
   initialTab?: "shapes" | "diagrams" | "components";
 }) {
   const [tab, setTab] = useState<"shapes" | "diagrams" | "components">(initialTab);
+  const [dragging, setDragging] = useState(false);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<Category | "All">("All");
   const [sql, setSql] = useState(SAMPLE_SQL);
@@ -40,24 +44,29 @@ export function LibraryPanel({
   const [err, setErr] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (open && (tab === "shapes" || tab === "components")) setTimeout(() => searchRef.current?.focus(), 0); }, [open, tab]);
-  // Escape anywhere closes the panel.
-  useEffect(() => {
-    if (!open) return;
-    const fn = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
-    window.addEventListener("keydown", fn);
-    return () => window.removeEventListener("keydown", fn);
-  }, [open, onClose]);
+  const headerRef = useRef<HTMLElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [contentHeight, setContentHeight] = useState<number>();
+  const query = q.trim().toLowerCase();
 
-  const shapes = useMemo(
-    () => SHAPES.filter((s) => (cat === "All" || s.category === cat) && s.name.toLowerCase().includes(q.trim().toLowerCase())),
-    [q, cat]
-  );
-  if (!open) return null;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const header = headerRef.current;
+    const controls = controlsRef.current;
+    const list = listRef.current;
+    if (!header || !controls || !list) return;
+    const measure = () => setContentHeight(header.offsetHeight + controls.offsetHeight + list.offsetHeight + 2);
+    measure();
+    const observer = new ResizeObserver(measure);
+    [header, controls, list].forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [open, tab]);
 
   const drag = (kind: "shape" | "diagram", id: string) => (e: DragEvent) => {
     e.dataTransfer.setData(LIB_DND_MIME, JSON.stringify({ kind, id }));
     e.dataTransfer.effectAllowed = "copy";
+    setDragging(true);
   };
   const runER = () => {
     try {
@@ -67,140 +76,140 @@ export function LibraryPanel({
     } catch (e) { setErr((e as Error).message); }
   };
 
+  const shapes = SHAPES.filter((shape) => (cat === "All" || shape.category === cat) && shape.name.toLowerCase().includes(query));
+  const diagrams = DIAGRAMS.filter((diagram) => diagram.name.toLowerCase().includes(query));
+  const components = DEVELOPER_COMPONENTS.filter((component) => component.name.toLowerCase().includes(query));
+  const empty = { shapes: shapes.length, diagrams: diagrams.length, components: components.length }[tab] === 0;
+  const rowClass = "control-motion flex w-full items-center gap-3 rounded-[var(--library-inner-radius)] border border-border bg-background px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-surface-2 active:bg-surface-active";
+  const addClass = "flex min-h-8 shrink-0 items-center rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-text-strong";
+
   return (
-    <aside
-      className="fixed right-4 top-20 z-panel flex h-[min(35rem,calc(100vh-6rem))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-border bg-surface text-text-strong shadow-panel"
-    >
-      <header className="flex items-start justify-between border-b border-border px-5 pb-3 pt-4">
-        <div className="min-w-0">
-          <h2 className="text-2xl font-semibold leading-none tracking-[-0.04em] text-text-strong">Library</h2>
-          <p className="mt-1.5 text-xs font-normal leading-4 tracking-[-0.01em] text-text-muted">
-            Click to draw · drag onto canvas · double-click to insert
-          </p>
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close library"
-          className="mt-0 flex h-8 w-8 items-center justify-center rounded-full text-2xl leading-none text-text-muted transition hover:bg-surface-2 hover:text-text-strong"
-        >
-          ×
-        </button>
-      </header>
-
-      <div className="px-5 pb-2.5 pt-3">
-        <div className="flex rounded-full bg-surface-2 p-1 text-sm text-text-muted shadow-inner">
-          {(["shapes", "diagrams", "components"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`flex-1 rounded-full px-3 py-2 capitalize tracking-[-0.02em] transition ${
-                tab === t ? "bg-surface font-medium text-text-strong shadow-sm" : "text-text-muted"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {tab === "shapes" ? (
-        <div className="flex min-h-0 flex-1 flex-col px-5 pb-4">
-          <input
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search shapes..."
-            className="w-full rounded-full border border-border bg-surface-2 px-4 py-2.5 text-sm text-text-strong placeholder:text-text-muted outline-none ring-0"
-          />
-          <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
-            {(["All", ...CATEGORIES] as const).map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs tracking-[-0.02em] transition ${
-                  cat === c ? "border-border-active bg-primary text-primary-foreground" : "border-border bg-surface-2 text-text-muted"
-                }`}
-              >
-                {c}
-              </button>
-            ))}
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent
+        hideClose
+        fallbackFocusId="library-trigger"
+        overlayClassName={dragging ? "bg-transparent !pointer-events-none" : "bg-transparent"}
+        onOpenAutoFocus={(event) => {
+          if (searchRef.current) { event.preventDefault(); searchRef.current.focus({ preventScroll: true }); }
+        }}
+        onDragEnd={() => setDragging(false)}
+        className="library-panel left-auto flex min-h-0 max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden bg-surface p-0 text-text-strong shadow-panel"
+        style={{ height: contentHeight }}
+      >
+        <header ref={headerRef} className="flex shrink-0 items-start justify-between gap-2 px-4 pb-3 pt-4">
+          <div className="min-w-0">
+            <DialogTitle className="text-xl font-semibold tracking-tight text-text-strong">Library</DialogTitle>
+            <DialogDescription className="mt-1 text-xs leading-4 text-text-muted">
+              {tab === "shapes" ? "Click to draw · Drag to place · Enter to insert" : tab === "diagrams" ? "Insert a diagram or drag it onto the canvas." : "Choose a component to add it to the canvas."}
+            </DialogDescription>
           </div>
+          <button type="button" onClick={onClose} aria-label="Close library"
+            className="dialog-close-control control-motion rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-strong">
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </header>
 
-          <div className="no-scrollbar mt-3 grid flex-1 content-start grid-cols-4 gap-1 overflow-y-auto">
-            {shapes.map((s) => (
-              <button
-                key={s.id}
-                draggable
-                title={s.name}
-                onDragStart={drag("shape", s.id)}
-                onClick={() => (onArmShape ? onArmShape(s.id) : insertShape(adapter, s.id))}
-                onDoubleClick={() => { onArmShape?.(null); insertShape(adapter, s.id); }}
-                className="group flex aspect-[1.25] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-surface-2 p-1 text-text-strong transition hover:border-border-active hover:bg-surface-active"
-              >
-                <div className="flex h-16 w-16 items-center justify-center text-text-strong">
-                  <ShapeIcon id={s.id} size={54} />
-                </div>
-              </button>
-            ))}
-            {!shapes.length && <p className="col-span-4 py-8 text-center text-sm text-text-muted">No shapes match.</p>}
-          </div>
-        </div>
-      ) : tab === "diagrams" ? (
-        <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-5 pb-5 pt-3">
-          {DIAGRAMS.map((d) => (
-            <div key={d.id} draggable onDragStart={drag("diagram", d.id)}
-              onDoubleClick={() => { if (d.id !== "er") insertDiagram(adapter, d.id); }}
-              className="rounded-2xl border border-border bg-surface-2 p-3 transition hover:border-border-active">
-              <div className="flex items-center gap-3">
-                <span className="text-accent"><ShapeIcon id={d.icon} size={36} /></span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{d.name}</div>
-                  <div className="truncate text-xs text-text-muted">{d.description}</div>
-                </div>
-                <button
-                  onClick={() => (d.id === "er" ? setErOpen((v) => !v) : insertDiagram(adapter, d.id))}
-                  className="rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90">
-                  {d.id === "er" ? (erOpen ? "Hide" : "SQL…") : "Insert"}
+        <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+          <div ref={controlsRef} className="shrink-0 space-y-2 px-4 pb-3">
+            <Tabs.List aria-label="Library categories" className="flex h-10 rounded-full bg-surface-2 p-1 text-sm text-text-muted">
+              {(["shapes", "diagrams", "components"] as const).map((value) => (
+                <Tabs.Tab key={value} value={value}
+                  className={`min-w-0 flex-1 rounded-full px-1.5 capitalize transition-colors ${tab === value ? "bg-surface font-medium text-text-strong shadow-sm" : "hover:text-text-strong"}`}>
+                  {value}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+            <div className="relative">
+              <input ref={searchRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
+                aria-label={`Search ${tab}`} placeholder={`Search ${tab}…`}
+                className="h-10 w-full rounded-full border border-input bg-background pl-4 pr-11 text-sm text-text-strong placeholder:text-text-muted focus-visible:border-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+              {q && (
+                <button type="button" aria-label="Clear search" className="absolute inset-y-1 right-1 grid w-8 place-items-center rounded-full text-text-muted hover:bg-surface-2"
+                  onClick={() => { setQ(""); searchRef.current?.focus(); }}>
+                  <X aria-hidden="true" className="size-4" />
                 </button>
-              </div>
-              {d.id === "er" && erOpen && (
-                <div className="mt-3">
-                  <textarea value={sql} onChange={(e) => { setSql(e.target.value); setErr(null); }} spellCheck={false} rows={9}
-                    className="w-full resize-none rounded-xl border border-border bg-surface p-2 font-mono text-[11px] leading-4 text-text-strong outline-none focus:border-border-active" />
-                  {err && <p className="mt-1 text-xs text-danger">{err}</p>}
-                  <div className="mt-2 flex justify-between">
-                    <button onClick={() => setSql(SAMPLE_SQL)} className="text-xs text-text-muted hover:text-text-strong">Reset example</button>
-                    <button onClick={runER} className="rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90">Generate</button>
-                  </div>
-                </div>
               )}
             </div>
-          ))}
-        </div>
-      ) : (
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col px-5 pb-4 pt-1">
-          <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search components..."
-            className="w-full rounded-full border border-border bg-surface-2 px-4 py-2.5 text-sm text-text-strong placeholder:text-text-muted outline-none" />
-          <div className="no-scrollbar mt-3 flex-1 space-y-2 overflow-y-auto">
-            {DEVELOPER_COMPONENTS.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase())).map((component) => {
-              const Icon = component.icon;
-              return (
-                <button key={component.id} onClick={() => insertDeveloperComponent(adapter, component)}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-2 p-3 text-left transition hover:border-border-active hover:bg-surface-active">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ color: component.color, backgroundColor: component.fill }}>
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{component.name}</span>
-                    <span className="block truncate text-xs text-text-muted">{component.description}</span>
-                  </span>
-                  <span className="text-xs font-medium text-text-strong">+ Add</span>
-                </button>
-              );
-            })}
+            {tab === "shapes" && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {(["All", ...CATEGORIES] as const).map((category) => (
+                  <button key={category} type="button" onClick={() => setCat(category)} aria-pressed={cat === category}
+                    className={`min-h-7 whitespace-nowrap rounded-full border px-3 text-xs focus-visible:outline-offset-[-2px] ${cat === category ? "border-border-active bg-primary text-primary-foreground" : "border-border bg-surface-2 text-text-muted"}`}>
+                    {category}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      )}
-    </aside>
+
+          <Tabs.Panel key={tab} value={tab} className="library-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div ref={listRef} className="ms-4 me-2 space-y-2 pt-2 pb-4">
+              {empty ? (
+                <p role="status" className="break-words rounded-lg px-2 py-4 text-center text-sm text-text-muted">
+                  {query ? `No ${tab} match ‘${q.trim()}’` : `No ${tab} to show.`}
+                </p>
+              ) : tab === "shapes" ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {shapes.map((shape) => (
+                    <button key={shape.id} type="button" draggable aria-label={shape.name} title={shape.name} onDragStart={drag("shape", shape.id)}
+                      onClick={(event) => {
+                        if (onArmShape && event.detail > 0) onArmShape(shape.id);
+                        else insertShape(adapter, shape.id);
+                        onClose();
+                      }}
+                      className={`${rowClass} aspect-[1.25] justify-center px-1`}>
+                      <ShapeIcon id={shape.id} size={48} />
+                    </button>
+                  ))}
+                </div>
+              ) : tab === "diagrams" ? (
+                diagrams.map((diagram) => (
+                  <div key={diagram.id} draggable onDragStart={drag("diagram", diagram.id)} className="rounded-[var(--library-inner-radius)]">
+                    <button type="button" className={`${rowClass} h-16`}
+                      aria-expanded={diagram.id === "er" ? erOpen : undefined}
+                      onClick={() => diagram.id === "er" ? setErOpen((value) => !value) : insertDiagram(adapter, diagram.id)}>
+                      <span className="shrink-0 text-text-muted"><ShapeIcon id={diagram.icon} size={36} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium" title={diagram.name}>{diagram.name}</span>
+                        <span className="block truncate text-xs text-text-muted" title={diagram.description}>{diagram.description}</span>
+                      </span>
+                      <span className={addClass}>{diagram.id === "er" ? (erOpen ? "Hide" : "SQL…") : "Insert"}</span>
+                    </button>
+                    {diagram.id === "er" && erOpen && (
+                      <div className="space-y-2 p-3">
+                        <textarea aria-label="SQL table definitions" value={sql} onChange={(e) => { setSql(e.target.value); setErr(null); }}
+                          spellCheck={false} rows={9} className="w-full resize-none rounded-lg border border-input bg-background p-2 font-mono text-xs text-text-strong" />
+                        {err && <p role="alert" className="break-words text-xs text-danger">{err}</p>}
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <button type="button" onClick={() => setSql(SAMPLE_SQL)} className={addClass}>Reset example</button>
+                          <button type="button" onClick={runER} className={addClass}>Generate</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))
+              ) : (
+                components.map((component) => {
+                  const Icon = component.icon;
+                  return (
+                    <button key={component.id} type="button" onClick={() => insertDeveloperComponent(adapter, component)}
+                      className={`${rowClass} h-16`}>
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg" style={{ color: component.color, backgroundColor: component.fill }}>
+                        <Icon aria-hidden="true" className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium" title={component.name}>{component.name}</span>
+                        <span className="block truncate text-xs text-text-muted" title={component.description}>{component.description}</span>
+                      </span>
+                      <span className={addClass}>Add</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </Tabs.Panel>
+        </Tabs.Root>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -14,17 +14,13 @@ const SECTIONS: Array<{ title: string; items: Array<[string, string]> }> = [
       ["A / L", "Arrow / Line"],
       ["P / E", "Pencil / Eraser"],
       ["T / I", "Text / Image"],
-      ["K", "Laser pointer"],
       ["Space (hold)", "Pan with any tool"],
     ],
   },
   {
     title: "View",
     items: [
-      ["⌘K", "Command palette"],
       ["?", "This help"],
-      ["⌘ + / −", "Zoom in / out"],
-      ["⌘0", "Reset zoom to 100%"],
       ["⌘scroll", "Zoom around cursor"],
       ["⇧S / ⇧D", "Shapes / Diagrams library"],
       ["⌘.", "Toggle tool settings"],
@@ -40,7 +36,9 @@ const SECTIONS: Array<{ title: string; items: Array<[string, string]> }> = [
       ["Del", "Delete selection"],
       ["[ / ]", "Send backward / Bring forward"],
       ["⌥[ / ⌥]", "Send to back / Bring to front"],
-      ["Arrows", "Nudge (Shift = 10px)"],
+      ["Alt + arrows", "Select next or previous element"],
+      ["Arrows", "Select or nudge (Shift = 10px)"],
+      ["Enter", "Edit label or place active tool"],
       ["Esc", "Deselect / cancel"],
     ],
   },
@@ -69,7 +67,7 @@ export function ShortcutsDialog({ open, onOpenChange }: {
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto gap-5" aria-describedby="shortcuts-desc">
+      <DialogContent fallbackFocusId="board-more-trigger" className="max-h-[85vh] max-w-2xl overflow-y-auto gap-5" aria-describedby="shortcuts-desc">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription id="shortcuts-desc">
@@ -79,9 +77,9 @@ export function ShortcutsDialog({ open, onOpenChange }: {
         <div className="grid gap-6 sm:grid-cols-2">
           {SECTIONS.map((section) => (
             <section key={section.title} className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
                 {section.title}
-              </h3>
+              </h2>
               <dl className="space-y-1.5">
                 {section.items.map(([keys, label]) => (
                   <div key={label} className="flex items-center justify-between gap-3 text-sm">

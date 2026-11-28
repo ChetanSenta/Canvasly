@@ -3,6 +3,8 @@ import rough from "roughjs";
 import type { RoughSVG } from "roughjs/bin/svg";
 import { nanoid } from "nanoid";
 import { useElementStore, type BoardElement } from "@/lib/store/elementStore";
+import { useThemeStore } from "@/lib/store/themeStore";
+import { useRoomStore } from "@/lib/store/roomStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { ydoc, yElements } from "@/lib/collab/doc";
 import { undoManager } from "@/lib/collab/undo";
@@ -15,7 +17,7 @@ import {
   TEXT_LINE_HEIGHT,
 } from "@/lib/render";
 import { SHAPE_MAP } from "@/features/library/shapes";
-import { wrapLines, arrowLabelBox } from "@/features/library/render";
+import { boardLabelColor, isBoardLabel, labelMeasureContext, layoutShapeLabel } from "@/features/library/render";
 import { serializeBoard, parseBoardFile } from "./boardFile";
 
 /**
@@ -229,20 +231,9 @@ function svgText(el: BoardElement): string {
   );
 }
 
-const LABEL_FONT = "ui-sans-serif, system-ui, -apple-system, sans-serif";
-
-/** Offscreen 2D context for measuring/wrapping label text in SVG export. */
-let measureCtx: CanvasRenderingContext2D | null = null;
-function labelMeasureContext(): CanvasRenderingContext2D | null {
-  if (measureCtx) return measureCtx;
-  if (typeof document === "undefined") return null;
-  measureCtx = document.createElement("canvas").getContext("2d");
-  return measureCtx;
-}
-
 /**
  * SVG for a library shape: registry path through roughjs (translated into
- * place) + the centered label, mirroring the Konva scene renderer.
+ * place), mirroring the Konva scene renderer.
  */
 function svgShape(el: BoardElement, rc: RoughSVG): string {
   const def = SHAPE_MAP[el.shapeId ?? "rectangle"] ?? SHAPE_MAP.rectangle;
@@ -252,28 +243,23 @@ function svgShape(el: BoardElement, rc: RoughSVG): string {
   }
   const node = rc.path(def.path(el.width, el.height), opts);
   node.setAttribute("transform", `translate(${el.x} ${el.y})`);
-  let label = "";
-  if (el.text) {
-    const fs = el.fontSize ?? 16;
-    const lh = el.labelLineHeight ?? fs * 1.3;
-    let lines = el.text.split("\n");
-    const ctx = labelMeasureContext();
-    if (ctx) {
-      ctx.font = `${fs}px ${LABEL_FONT}`;
-      lines = wrapLines(ctx, el.text, Math.max(10, el.width - 16));
-    }
-    const align = el.labelAlign ?? "center";
-    const px = align === "left" ? el.x + 12 : el.x + el.width / 2;
-    const top = el.labelValign === "top" ? el.y + 8 : el.y + el.height / 2 - (lines.length * lh) / 2;
-    const tspans = lines
-      .map((l, i) => `<tspan x="${px}" dy="${i === 0 ? 0 : lh}">${l === "" ? " " : escapeXml(l)}</tspan>`)
-      .join("");
-    label =
-      `<text x="${px}" y="${top + lh / 2}" fill="${escapeXml(el.labelColor ?? el.stroke)}"` +
-      ` font-size="${fs}" font-family="${LABEL_FONT}"` +
-      ` text-anchor="${align === "left" ? "start" : "middle"}" dominant-baseline="middle" xml:space="preserve">${tspans}</text>`;
-  }
-  return serialize(node) + label;
+  return serialize(node);
+}
+
+function svgShapeLabel(element: BoardElement): string {
+  if (!element.text) return "";
+  const { lines, x, y, fontSize, fontFamily, pill, bounds } = layoutShapeLabel(labelMeasureContext(), element);
+  const background = useThemeStore.getState().theme === "dark" ? "#121212" : "#faf9f6";
+  const label = lines
+    .map((line) => `<tspan x="${line.x}" y="${line.y}">${escapeXml(line.text || " ")}</tspan>`)
+    .join("");
+  const chip = pill ? `<rect x="${pill.x}" y="${pill.y}" width="${pill.width}" height="${pill.height}" rx="5" fill="${background}"/>` : "";
+  if (!lines.length || bounds.width === 0 || bounds.height === 0) return chip;
+  return chip + `<svg x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"` +
+    ` viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" overflow="hidden">` +
+    `<text x="${x}" y="${y}" fill="${escapeXml(boardLabelColor(element, background))}" font-size="${fontSize}"` +
+    ` font-family="${escapeXml(fontFamily)}" text-anchor="middle"` +
+    ` dominant-baseline="alphabetic" xml:space="preserve">${label}</text></svg>`;
 }
 
 /** SVG for one arrow cap at `tip`, oriented away from `from` (mirrors drawCapRaw). */
@@ -329,16 +315,7 @@ function svgCappedArrow(el: BoardElement): string {
   if (el.startCap && el.startCap !== "none") caps += svgCap(P(0), P(2), el.startCap, size, el.stroke);
   const last = pts.length - 2;
   if (el.endCap && el.endCap !== "none") caps += svgCap(P(last), P(last - 2), el.endCap, size, el.stroke);
-  let label = "";
-  if (el.text) {
-    const all: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i + 1 < pts.length; i += 2) all.push(P(i));
-    const box = arrowLabelBox(all, el.text);
-    label =
-      `<rect x="${box.mx - box.tw / 2}" y="${box.my - box.th / 2}" width="${box.tw}" height="${box.th}" rx="4" fill="#ffffff"/>` +
-      `<text x="${box.mx}" y="${box.my + 1}" fill="#1e293b" font-size="13" font-family="${LABEL_FONT}" text-anchor="middle" dominant-baseline="middle">${escapeXml(el.text)}</text>`;
-  }
-  return body + caps + label;
+  return body + caps;
 }
 
 function svgForElement(el: BoardElement, rc: RoughSVG): string {
@@ -386,6 +363,9 @@ function svgForElement(el: BoardElement, rc: RoughSVG): string {
       inner = svgText(el);
       break;
   }
+  if (isBoardLabel(el)) {
+    inner += svgShapeLabel(el);
+  }
   const c = elementCenter(el);
   const rot = el.rotation
     ? ` transform="rotate(${el.rotation} ${c.x} ${c.y})"`
@@ -423,7 +403,12 @@ export function exportJSON(): boolean {
  * transaction (undoable as a single step). Returns the element count.
  */
 export async function importJSON(file: File): Promise<number> {
+  const room = useRoomStore.getState();
+  const targetDoc = ydoc;
   const els = parseBoardFile(await file.text());
+  if (!room.canEdit || !useRoomStore.getState().canEdit || targetDoc !== ydoc) {
+    throw new Error("This board is no longer available for editing.");
+  }
   ydoc.transact(() => {
     if (yElements.length > 0) yElements.delete(0, yElements.length);
     if (els.length > 0) yElements.insert(0, els.map((el) => ({ ...el, id: el.id || nanoid(10) })));

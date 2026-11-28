@@ -16,7 +16,7 @@ export function JoiningSkeleton() {
     <div
       aria-label="Joining room…"
       role="status"
-      className="pointer-events-none absolute inset-0 z-toast flex flex-col items-center justify-center gap-6 bg-canvas/70 backdrop-blur-[2px] transition-opacity duration-200"
+      className="pointer-events-none absolute inset-0 z-panel flex flex-col items-center justify-center gap-6 bg-canvas/70 backdrop-blur-[2px] transition-opacity duration-200"
     >
       <div className="flex flex-col items-center gap-3">
         <div className="skeleton h-9 w-9 rounded-full" />

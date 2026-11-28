@@ -2,44 +2,40 @@
 
 import { TopToolbar } from "@/components/toolbars/TopToolbar";
 import { RoomPill, PresenceCluster } from "@/components/collaboration/PresenceBar";
+import { UserMenu } from "@/components/auth/UserMenu";
+import type { BoardUser } from "@/lib/user";
 
-/**
- * One top bar for the whole app: a 3-column grid (1fr auto 1fr) so the
- * tool strip is optically centered and can never overlap the side groups.
- *
- * - Left column: room-name pill (click to copy invite link). Hidden below
- *   lg — the toolbar's More menu exposes room info + copy link there.
- * - Middle column: the tool strip (moves to the bottom of the screen as a
- *   scrollable bar below md; TopToolbar handles that itself).
- * - Right column: Live pill + avatars + Share. The Share label collapses
- *   to icon-only below xl; the Live pill collapses to dot+count below xl
- *   and hides below lg.
- *
- * The Tool Settings panel starts below this bar (top offset ≥ bar height)
- * so the left column is always clear.
- */
-export function TopBar({ onShowShortcuts, onShowPalette }: {
+/** Board header with room information, tools, and collaboration controls. */
+export function TopBar({
+  user,
+  isGuest,
+  canEdit,
+  nextPath,
+  onShowShortcuts,
+}: {
+  user: BoardUser | null;
+  isGuest: boolean;
+  canEdit: boolean;
+  nextPath: string;
   onShowShortcuts?: () => void;
-  onShowPalette?: () => void;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-toolbar">
-      {/* Tight padding/gaps below lg: at 768px the full strip (~690px) +
-          the Share button must fit side-by-side with no scrolling. */}
-      <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 lg:gap-3 lg:px-4">
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-toolbar">
+      <div className="grid h-14 grid-cols-[minmax(0,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-2 px-2 lg:gap-3 lg:px-4">
         <div className="flex min-w-0 items-center justify-start">
           <RoomPill />
         </div>
         <div className="flex min-w-0 items-center justify-center">
-          <TopToolbar onShowShortcuts={onShowShortcuts} onShowPalette={onShowPalette} />
+          <TopToolbar onShowShortcuts={onShowShortcuts} />
         </div>
         {/* No min-w-0 here: the right column must keep its min-content width
             so the Share button is never pushed out of the viewport; the strip
             (overflow-x-auto) absorbs any squeeze instead. */}
-        <div className="flex items-center justify-end gap-2">
-          <PresenceCluster />
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+          <PresenceCluster canEdit={canEdit} />
+          <UserMenu user={user} isGuest={isGuest} nextPath={nextPath} />
         </div>
       </div>
-    </div>
+    </header>
   );
 }

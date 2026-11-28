@@ -1,34 +1,18 @@
 "use client";
 
-import { Rect, Line, Circle } from "react-konva";
-import type { Rect as Bounds } from "@/lib/selection";
+import { Rect, Line, Circle, Group } from "react-konva";
+import { HANDLES, ROTATION_HANDLE_OFFSET, SELECTION_HANDLE_SIZE, selectionHandlePositions, type Rect as Bounds } from "@/lib/selection";
 import { useThemeStore } from "@/lib/store/themeStore";
-
-const HANDLE_SIZE = 8; // screen px — caller divides by zoom
 
 interface SelectionLayerProps {
   /** Union bounds of the selection (world coords), or null if empty. */
   bounds: Bounds | null;
+  rotation?: number;
+  editingStroke?: string;
   /** Marquee rectangle being dragged (world coords), or null. */
   marquee: Bounds | null;
   /** 1/zoom so handles stay constant size on screen. */
   scale: number;
-}
-
-function handlePositions(b: Bounds): Array<{ id: string; x: number; y: number }> {
-  const { x, y, width: w, height: h } = b;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  return [
-    { id: "nw", x, y },
-    { id: "n", x: cx, y },
-    { id: "ne", x: x + w, y },
-    { id: "e", x: x + w, y: cy },
-    { id: "se", x: x + w, y: y + h },
-    { id: "s", x: cx, y: y + h },
-    { id: "sw", x, y: y + h },
-    { id: "w", x, y: cy },
-  ];
 }
 
 /**
@@ -36,11 +20,15 @@ function handlePositions(b: Bounds): Array<{ id: string; x: number; y: number }>
  * rotate handle, and the in-progress marquee. Lives in the helper layer.
  * Colors follow the theme (Konva can't read CSS vars).
  */
-export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) {
+export function SelectionLayer({ bounds, rotation = 0, editingStroke, marquee, scale }: SelectionLayerProps) {
   const theme = useThemeStore((s) => s.theme);
   const accent = theme === "dark" ? "#aaaaaa" : "#5e5954";
   const handleFill = theme === "dark" ? "#1f1f1f" : "#fdfaf5";
-  const hs = HANDLE_SIZE * scale;
+  const hs = SELECTION_HANDLE_SIZE * scale;
+  const handles = bounds ? selectionHandlePositions(bounds) : null;
+
+  const centerX = bounds ? bounds.x + bounds.width / 2 : 0;
+  const centerY = bounds ? bounds.y + bounds.height / 2 : 0;
 
   return (
     <>
@@ -59,24 +47,26 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
       )}
 
       {bounds && (
-        <>
+        <Group x={centerX} y={centerY} offsetX={centerX} offsetY={centerY} rotation={rotation}>
           <Rect
             x={bounds.x}
             y={bounds.y}
             width={bounds.width}
             height={bounds.height}
-            stroke={accent}
+            stroke={editingStroke ?? accent}
+            opacity={editingStroke ? 0.55 : 1}
             strokeWidth={1 * scale}
             dash={[4 * scale, 4 * scale]}
             listening={false}
           />
+          {!editingStroke && <>
           {/* Rotate handle + connector */}
           <Line
             points={[
               bounds.x + bounds.width / 2,
               bounds.y,
               bounds.x + bounds.width / 2,
-              bounds.y - 24 * scale,
+              bounds.y - (ROTATION_HANDLE_OFFSET - 6) * scale,
             ]}
             stroke={accent}
             strokeWidth={1 * scale}
@@ -84,18 +74,18 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
           />
           <Circle
             x={bounds.x + bounds.width / 2}
-            y={bounds.y - 30 * scale}
+            y={bounds.y - ROTATION_HANDLE_OFFSET * scale}
             radius={5 * scale}
             fill={handleFill}
             stroke={accent}
             strokeWidth={1.5 * scale}
             listening={false}
           />
-          {handlePositions(bounds).map((h) => (
+          {handles && HANDLES.map((id) => (
             <Rect
-              key={h.id}
-              x={h.x - hs / 2}
-              y={h.y - hs / 2}
+              key={id}
+              x={handles[id].x - hs / 2}
+              y={handles[id].y - hs / 2}
               width={hs}
               height={hs}
               fill={handleFill}
@@ -105,7 +95,8 @@ export function SelectionLayer({ bounds, marquee, scale }: SelectionLayerProps) 
               listening={false}
             />
           ))}
-        </>
+          </>}
+        </Group>
       )}
     </>
   );

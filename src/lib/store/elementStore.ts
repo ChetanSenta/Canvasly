@@ -1,8 +1,11 @@
+import type * as Y from "yjs";
+import { announceBoardAction } from "./boardAnnouncements";
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { ydoc, yElements } from "@/lib/collab/doc";
 import { undoManager } from "@/lib/collab/undo";
 import { normalizeSloppiness, useUIStore } from "@/lib/store/uiStore";
+import { useRoomStore } from "@/lib/store/roomStore";
 
 export type ElementType =
   | "rectangle"
@@ -111,12 +114,33 @@ function isMeaningful(draft: BoardElement): boolean {
   return draft.width > 1 || draft.height > 1;
 }
 
+/**
+ * Read-only guard (viewers): every write path funnels through the store, so
+ * this blocks drawing, text edits, deletes, transforms, paste and reorder even
+ * if a keyboard/context-menu path slips past the disabled toolbar. The API
+ * independently rejects snapshot writes from viewers.
+ */
+function editingAllowed(): boolean {
+  return useRoomStore.getState().canEdit;
+}
+
+/** Snapshot loads in separate Yjs replicas can yield the same logical element twice. */
+export function uniqueBoardElements(elements: BoardElement[]): BoardElement[] {
+  const ids = new Set<string>();
+  return elements.filter(({ id }) => {
+    if (ids.has(id)) return false;
+    ids.add(id);
+    return true;
+  });
+}
+
 export const useElementStore = create<ElementState>((set) => ({
   // Mirror of the Y.Array — kept in sync via observeDeep below.
-  elements: yElements.toArray(),
+  elements: uniqueBoardElements(yElements.toArray()),
   draft: null,
 
   startDraft: (el) => {
+    if (!editingAllowed()) return;
     useUIStore.getState().markInteracted(); // first pointer gesture hides the empty state
     set({ draft: { ...el, id: nanoid(10) } });
   },
@@ -126,7 +150,7 @@ export const useElementStore = create<ElementState>((set) => ({
 
   commitDraft: (): string | null => {
     const draft = useElementStore.getState().draft;
-    if (!draft || !isMeaningful(draft)) {
+    if (!draft || !editingAllowed() || !isMeaningful(draft)) {
       set({ draft: null });
       return null;
     }
@@ -142,6 +166,7 @@ export const useElementStore = create<ElementState>((set) => ({
   discardDraft: () => set({ draft: null }),
 
   clear: () => {
+    if (!editingAllowed()) return;
     if (yElements.length > 0) {
       ydoc.transact(() => yElements.delete(0, yElements.length), "delete");
       undoManager.stopCapturing(); // clear is its own undo step
@@ -151,7 +176,7 @@ export const useElementStore = create<ElementState>((set) => ({
   // Batch delete in ONE transaction — a whole eraser drag = one undo step.
   // Deleting a shape also deletes arrows bound to it (no dangling connectors).
   deleteElements: (ids) => {
-    if (ids.length === 0) return;
+    if (!editingAllowed() || ids.length === 0) return;
     const toDelete = new Set(ids);
     ydoc.transact(() => {
       const current = yElements.toArray();
@@ -177,7 +202,7 @@ export const useElementStore = create<ElementState>((set) => ({
 
   // Batch patch in ONE transaction (Yjs items are immutable: replace in place).
   updateElements: (patches) => {
-    if (patches.length === 0) return;
+    if (!editingAllowed() || patches.length === 0) return;
     const byId = new Map(patches.map((p) => [p.id, p.patch]));
     ydoc.transact(() => {
       const current = yElements.toArray();
@@ -196,7 +221,7 @@ export const useElementStore = create<ElementState>((set) => ({
 
   // Reorder within one transaction. Array order = z-order (last = front).
   reorderElements: (ids, mode) => {
-    if (ids.length === 0) return;
+    if (!editingAllowed() || ids.length === 0) return;
     const idSet = new Set(ids);
     ydoc.transact(() => {
       const arr = yElements.toArray();
@@ -237,7 +262,7 @@ export const useElementStore = create<ElementState>((set) => ({
   },
 
   addElements: (els) => {
-    if (els.length === 0) return [];
+    if (!editingAllowed() || els.length === 0) return [];
     // Preserve pre-assigned ids (library inserts); otherwise mint fresh ones
     // (paste/duplicate must never collide with the originals).
     const withIds = els.map((el) => ({
@@ -254,8 +279,14 @@ export const useElementStore = create<ElementState>((set) => ({
 
 // Keep the Zustand mirror in sync with the Y.Doc. This also fires for remote
 // changes (y-webrtc) and persistence loads (y-indexeddb).
-function elementsObserver(): void {
-  const next = yElements.toArray();
+export function elementKindLabel(element: BoardElement): string {
+  const kind = element.shapeId || element.type;
+  return kind[0].toUpperCase() + kind.slice(1).replaceAll("-", " ");
+}
+
+function elementsObserver(_event: Y.YArrayEvent<BoardElement>, transaction: Y.Transaction): void {
+  const previous = useElementStore.getState().elements;
+  const next = uniqueBoardElements(yElements.toArray());
   useElementStore.setState({ elements: next });
   // Prune the selection when elements disappear (delete/undo/remote edit).
   const ui = useUIStore.getState();
@@ -263,6 +294,15 @@ function elementsObserver(): void {
     const alive = new Set(next.map((el) => el.id));
     const filtered = ui.selectedIds.filter((id) => alive.has(id));
     if (filtered.length !== ui.selectedIds.length) ui.setSelectedIds(filtered);
+  }
+  if (transaction.origin === "commit") {
+    const previousIds = new Set(previous.map(({ id }) => id));
+    const added = next.filter(({ id }) => !previousIds.has(id));
+    if (added.length === 1) announceBoardAction(`${elementKindLabel(added[0])} added`);
+    else if (added.length > 1) announceBoardAction(`${added.length} elements added`);
+  } else if (transaction.origin === "delete" && previous.length > next.length) {
+    const count = previous.length - next.length;
+    announceBoardAction(count === 1 ? "Element removed" : `${count} elements removed`);
   }
 }
 

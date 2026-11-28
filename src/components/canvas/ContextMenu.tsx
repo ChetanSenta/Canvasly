@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useRoomStore } from "@/lib/store/roomStore";
 import {
   deleteSelection,
   copySelection,
   pasteSelection,
+  hasCopiedElements,
   duplicateSelection,
   layerAction,
   groupSelection,
@@ -20,7 +24,9 @@ interface ContextMenuProps {
   /** Screen-space position to open at. */
   x: number;
   y: number;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  restoreFocus: () => void;
 }
 
 interface MenuItem {
@@ -29,37 +35,23 @@ interface MenuItem {
   action: () => void;
   disabled?: boolean;
   danger?: boolean;
+  readOnly?: boolean;
 }
 
 /**
  * Right-click menu. Mirrors the toolbar More menu actions (layers,
  * duplicate/copy/paste, delete) so both paths stay in sync via lib/actions.
  */
-export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const hasSelection = useUIStore((s) => s.selectedIds.length > 0);
+export function ContextMenu({ x, y, open, onOpenChange, restoreFocus }: ContextMenuProps) {
+  const canEdit = useRoomStore((s) => s.canEdit);
   const selectedIds = useUIStore((s) => s.selectedIds);
   const elements = useElementStore((s) => s.elements);
   const selectedEls = elements.filter((el) => selectedIds.includes(el.id));
+  const hasSelection = selectedEls.length > 0;
+  const canDelete = selectedEls.some((element) => !element.locked);
   const canGroup = selectedEls.length >= 2;
   const canUngroup = hasGroupedElements(selectedEls);
   const locked = isSelectionLocked();
-
-  // Close on any click (capture, so menu clicks run first) or Escape.
-  useEffect(() => {
-    const handleDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", handleDown, true);
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      window.removeEventListener("mousedown", handleDown, true);
-      window.removeEventListener("keydown", handleKey);
-    };
-  }, [onClose]);
 
   const items: MenuItem[] = [
     { label: "Bring to front", shortcut: "⌥]", action: () => layerAction("front"), disabled: !hasSelection },
@@ -71,53 +63,42 @@ export function ContextMenu({ x, y, onClose }: ContextMenuProps) {
     { label: "Group selection", shortcut: "⌘G", action: groupSelection, disabled: !canGroup },
     { label: "Ungroup", shortcut: "⇧⌘G", action: ungroupSelection, disabled: !canUngroup },
     { label: "─", action: () => {} },
-    { label: "Copy", shortcut: "⌘C", action: copySelection, disabled: !hasSelection },
-    { label: "Paste", shortcut: "⌘V", action: pasteSelection },
+    { label: "Copy", shortcut: "⌘C", action: copySelection, disabled: !hasSelection, readOnly: true },
+    { label: "Paste", shortcut: "⌘V", action: pasteSelection, disabled: !hasCopiedElements() },
     { label: "Duplicate", shortcut: "⌘D", action: duplicateSelection, disabled: !hasSelection },
-    { label: "Delete", shortcut: "Del", action: deleteSelection, disabled: !hasSelection, danger: true },
+    { label: "Delete", shortcut: "Del", action: deleteSelection, disabled: !canDelete, danger: true },
   ];
 
-  // Keep the menu on screen
-  const style: React.CSSProperties = {
-    left: Math.min(x, window.innerWidth - 220),
-    top: Math.min(y, window.innerHeight - 300),
-  };
-
   return (
-    <div
-      ref={ref}
-      role="menu"
-      aria-label="Context menu"
-      className="fixed z-menu w-52 rounded-2xl border border-border bg-surface p-1.5 text-sm shadow-menu"
-      style={style}
-    >
-      {items.map((item, i) =>
-        item.label === "─" ? (
-          <div key={i} className="h-px bg-border my-1" />
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild tabIndex={-1} aria-hidden="true">
+        <button type="button" className="pointer-events-none fixed h-px w-px opacity-0" style={{ left: x, top: y }} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        aria-label="Canvas actions"
+        align="start"
+        sideOffset={0}
+        collisionPadding={8}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreFocus();
+        }}
+        className="flex w-52 flex-col"
+      >
+        {items.map((item, index) => item.label === "─" ? (
+          <DropdownMenuSeparator key={index} />
         ) : (
-          <button
-            key={i}
-            role="menuitem"
-            disabled={item.disabled}
-            onClick={() => {
-              item.action();
-              onClose();
-            }}
-            className={`w-full flex justify-between items-center px-2.5 py-1.5 rounded-lg text-left transition-colors ${
-              item.disabled
-                ? "opacity-40 cursor-not-allowed text-text-muted"
-                : item.danger
-                  ? "text-danger hover:bg-danger/10 focus:bg-danger/10"
-                  : "text-text hover:bg-surface-2 hover:text-text-strong focus:bg-surface-2"
-            }`}
+          <DropdownMenuItem
+            key={item.label}
+            disabled={item.disabled || (!canEdit && !item.readOnly)}
+            onSelect={item.action}
+            tone={item.danger ? "danger" : undefined}
           >
             <span>{item.label}</span>
-            {item.shortcut && (
-              <span className="text-[11px] text-text-muted">{item.shortcut}</span>
-            )}
-          </button>
-        )
-      )}
-    </div>
+            {item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

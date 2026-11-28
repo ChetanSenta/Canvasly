@@ -15,6 +15,12 @@ const STORAGE_KEY = "live-board:theme";
 const LIGHT_DEFAULT_STROKE = defaultToolSettings.stroke; // #1f2937
 const DARK_DEFAULT_STROKE = "#e5e7eb";
 
+/** Keep the default ink visible on transparent drawings without changing saved colors. */
+export function canvasStrokeForTheme(stroke: string, fill: string, theme: Theme): string {
+  if (fill !== "transparent" || (stroke !== LIGHT_DEFAULT_STROKE && stroke !== DARK_DEFAULT_STROKE)) return stroke;
+  return theme === "dark" ? DARK_DEFAULT_STROKE : LIGHT_DEFAULT_STROKE;
+}
+
 /**
  * When the theme changes, a still-default black stroke becomes the light
  * default (and vice versa) so new drawings stay visible. User-chosen

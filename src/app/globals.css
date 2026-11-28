@@ -23,6 +23,7 @@
    ============================================================ */
 :root {
   /* Canvas and grid */
+  color-scheme: light;
   --canvas: #faf9f6;
   --grid: #e5e3d8;
 
@@ -33,18 +34,18 @@
 
   /* Borders and text (muted text meets 4.5:1 on surface) */
   --border: #e6e2d6;
-  --border-strong: #d4cfc1;
+  --border-strong: #847e74;
   --border-active: #333333;
 
   --text: #4a4742;
-  --text-muted: #6f6b64;
+  --text-muted: #635e57;
   --text-strong: #2c2a26;
 
   /* App colors */
   --accent: #5e5954;
   --accent-foreground: #ffffff;
-  --danger: #db4b4b;
-  --success: #2f9e5e;
+  --danger: #a62532;
+  --success: #227544;
   --warning: #d98a2b;
 
   /* Default element stroke — flips to a light color in dark mode
@@ -71,14 +72,17 @@
   --muted-foreground: var(--text-muted);
 
   --destructive: var(--danger);
+  --destructive-foreground: #ffffff;
 
-  --input: var(--border);
+  --input: var(--border-strong);
   --ring: var(--border-active);
 
   --radius: 1rem;
+  --control-transition: 150ms;
 }
 
 .dark {
+  color-scheme: dark;
   /* Dark canvas and tool panels */
   --background: #121212;
   --foreground: #f0f0f0;
@@ -98,23 +102,25 @@
   --muted: #2c2c2c;
   --muted-foreground: #a8a49d;
 
-  --destructive: #db4b4b;
+  --destructive: #ff8790;
+  --destructive-foreground: #121212;
+  --danger: #ff8790;
   --success: #4ade80;
   --warning: #fbbf24;
 
   --border: #333333;
-  --input: #333333;
+  --input: var(--border-strong);
   --ring: #888888;
 
   --surface: #1f1f1f;
   --surface-2: #2b2b2b;
   --surface-active: #353535;
   --canvas: #121212;
-  --grid: #2a2a2a;
+  --grid: #252525;
   --text: #e0e0e0;
   --text-muted: #a8a49d;
   --text-strong: #ffffff;
-  --border-strong: #444444;
+  --border-strong: #858585;
   --border-active: #aaaaaa;
 
   --stroke-default: #e5e7eb;
@@ -151,17 +157,18 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
 
   /* Radius scale — one base radius drives every rounded-* step */
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-sm: calc(var(--radius) - 0.5rem);
+  --radius-md: calc(var(--radius) - 0.25rem);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-xl: calc(var(--radius) + 0.25rem);
+  --radius-2xl: calc(var(--radius) + 0.5rem);
+  --radius-3xl: calc(var(--radius) + 1rem);
   --radius-4xl: calc(var(--radius) * 2.6);
 
   /* Elevation — soft, warm shadows for floating chrome */
@@ -170,14 +177,15 @@
   --shadow-menu: 0 12px 28px -10px rgb(0 0 0 / 0.3), 0 2px 6px -2px rgb(0 0 0 / 0.14);
 
   /* Z-index scale — one ordering for all floating chrome */
-  --z-canvas: 0;
-  --z-overlay: 30;   /* text editor, live cursors */
-  --z-panel: 50;     /* tool settings, library, presence */
-  --z-toolbar: 60;
-  --z-bottombar: 70; /* zoom/history bar, mobile toolbar */
-  --z-menu: 100;     /* context menu, dropdowns */
-  --z-toast: 200;
-  --z-modal: 300;    /* dialogs, command palette */
+  --z-index-canvas: 0;
+  --z-index-overlay: 30;   /* text editor, live cursors */
+  --z-index-panel: 50;     /* tool settings, library, presence */
+  --z-index-toolbar: 60;
+  --z-index-bottombar: 70; /* zoom/history bar, mobile toolbar */
+  --z-index-tooltip: 90;
+  --z-index-menu: 100;     /* context menu, dropdowns */
+  --z-index-toast: 200;
+  --z-index-modal: 300;    /* dialogs */
 
   /* Motion — subtle 150–200ms transitions everywhere */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -189,7 +197,6 @@
   }
   body, html {
     @apply bg-canvas text-text font-sans antialiased;
-    overflow: hidden;
   }
   /* Visible focus ring on every interactive element (keyboard nav). */
   :focus-visible {
@@ -241,4 +248,160 @@
 @keyframes skeleton-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+/* Keep outlines visible where floating toolbars clip their children. */
+:where(button, a, input, select, textarea, [tabindex], [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+body:has(.app-menu[data-state="open"], .board-tool-tooltip[data-state="delayed-open"], .board-tool-tooltip[data-state="instant-open"]) .board-tool-hint {
+  visibility: hidden;
+}
+
+#board-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+@utility control-motion {
+  transition-duration: var(--control-transition);
+  transition-timing-function: var(--ease-out);
+}
+
+@utility dialog-close-control {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.library-panel {
+  --floating-gap: 1rem;
+  --library-radius: 2rem;
+  --library-inner-radius: calc(var(--library-radius) - var(--floating-gap));
+  --library-top: calc(3.5rem + var(--floating-gap));
+  top: var(--library-top);
+  right: var(--floating-gap);
+  width: min(26rem, calc(100vw - 2 * var(--floating-gap)));
+  max-height: calc(100dvh - var(--library-top) - var(--floating-gap));
+  border-radius: var(--library-radius);
+  transition: height 150ms ease-out;
+}
+
+.library-panel[data-state="open"] {
+  animation: library-enter 150ms ease-out;
+}
+
+.library-panel[data-state="closed"] {
+  animation: library-exit 150ms ease-out;
+}
+
+@keyframes library-enter {
+  from { opacity: 0; translate: 0 0.375rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes library-exit {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: 0 0.375rem; }
+}
+
+.library-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 0.5rem 1rem;
+  box-shadow: inset 0 1px var(--border), inset 0 3px 5px color-mix(in srgb, var(--text-strong) 7%, transparent);
+  margin-inline-end: 0.5rem;
+}
+
+@media (width < 64rem) {
+  .library-panel {
+    --library-bottom: calc(3.5rem + var(--floating-gap));
+    inset: auto 0 var(--library-bottom);
+    width: 100%;
+    max-height: min(70dvh, calc(100dvh - var(--library-top) - var(--library-bottom)));
+    border-bottom-left-radius: var(--library-inner-radius);
+    border-bottom-right-radius: var(--library-inner-radius);
+  }
+}
+
+.app-menu {
+  --menu-radius: 12px;
+  --menu-padding: 6px;
+  --menu-item-radius: 8px;
+  --menu-item-height: 36px;
+  --menu-motion: 120ms;
+  border-radius: var(--menu-radius);
+  padding: var(--menu-padding);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+
+.app-menu[data-state="open"] {
+  animation: menu-enter var(--menu-motion) ease-out;
+}
+
+@keyframes menu-enter {
+  from { opacity: 0; scale: 0.97; }
+  to { opacity: 1; scale: 1; }
+}
+
+.app-menu-item {
+  min-height: var(--menu-item-height);
+  border-radius: var(--menu-item-radius);
+  padding-inline: 12px;
+  padding-inline-start: var(--menu-item-start, 12px);
+  color: var(--text-strong);
+  transition-duration: var(--menu-motion);
+}
+
+.app-menu-item + .app-menu-item {
+  margin-block-start: 2px;
+}
+
+.app-menu-item[data-highlighted],
+.app-menu-item[data-state="open"] {
+  background-color: var(--surface-2);
+}
+
+.app-menu-item[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.app-menu-item[data-tone="danger"][data-highlighted] {
+  background-color: color-mix(in srgb, var(--danger) 10%, var(--popover));
+}
+
+.app-menu-item[data-disabled] {
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.canvas-label-editor::placeholder {
+  color: color-mix(in srgb, var(--label-ink) 72%, transparent);
+  opacity: 1;
+}
+
+.canvas-label-editor::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--label-ink) 22%, transparent);
+}
+
+.canvas-text-editor {
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.canvas-text-editor:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.canvas-text-editor::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePresence } from "@/hooks/usePresence";
+import { identityForeground } from "@/lib/identity";
 import { useUIStore } from "@/lib/store/uiStore";
 
 /**
@@ -41,7 +42,7 @@ export function LiveCursors() {
             </svg>
             <span
               className="absolute left-4 top-3.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
-              style={{ backgroundColor: p.user.color }}
+              style={{ backgroundColor: p.user.color, color: identityForeground(p.user.color) }}
             >
               {p.user.name}
             </span>

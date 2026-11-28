@@ -1,4 +1,4 @@
-/** Shareable room URL helpers (used by the room pill, Share button and more-menu). */
+/** Shareable room URL helpers. */
 
 export function shareUrl(roomId: string): string {
   if (typeof window === "undefined") return roomId;
