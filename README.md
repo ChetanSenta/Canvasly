@@ -18,4 +18,4 @@ On the canvas, use **V** for Select, **H** to pan, **T** for Text, and **?** for
 
 ## Release
 
-Public deployment is blocked pending realtime authorization. See the [release audit](RELEASE_AUDIT.md), [staging guide](DEPLOY.md), and [accessibility checklist](ACCESSIBILITY.md).
+Public deployment is blocked pending realtime authorization. See the [release audit](docs/RELEASE_AUDIT.md), [staging guide](docs/DEPLOY.md), and [accessibility checklist](docs/ACCESSIBILITY.md).

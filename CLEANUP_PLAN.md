@@ -14,7 +14,7 @@ Baseline: `23ec4e9` on `chore/cleanup`. The tracked checkout contains 169 files 
 | `DEPLOY.md`, `ACCESSIBILITY.md`, `RELEASE_AUDIT.md`, `cloudflare/README.md` | Operational docs | 6,800 B combined | README, deploy guide, and worker guide | Keep | Move root operational guides into `docs/`; release blockers are still active |
 | `src/instrumentation.ts`, `src/proxy.ts`, App Router entries | Framework entry points | Various | Next.js file conventions | Keep | The compiler import graph does not include convention-based entry points |
 | `src/app/globals.css` | Shared styles | See source | Root layout and JSX class names | Keep | Each top-level custom class checked had a source reference |
-| `@radix-ui/react-toggle`, `react-konva-utils`, `@testing-library/dom`, `@testing-library/react`, `@vitejs/plugin-react` | Direct package entries | Five entries | No source imports, config references, or scripts | Delete | Candidate direct dependencies; verify resolution after package-manager removal |
+| `@radix-ui/react-toggle`, `react-konva-utils`, `@testing-library/dom`, `@testing-library/react`, `@vitejs/plugin-react` | Direct package entries | Five entries | No source imports, config references, or scripts | Delete | Unused direct dependencies; retained because npm could not regenerate a valid offline lockfile |
 | `.env.local`, `e2e/.auth/`, `cloudflare/.wrangler/` | Local configuration and state | Omitted | App startup, Playwright, Wrangler | Keep | Active local data stays ignored and outside commits |
 | `.DS_Store`, logs, backups, and temporary files | Junk | Absent | None | Keep | Ignore generated files; no tracked ignored files found |
 | `public/` | Empty directory | 0 tracked files | None | Delete | Empty after the earlier starter-asset cleanup |
@@ -23,3 +23,5 @@ Baseline: `23ec4e9` on `chore/cleanup`. The tracked checkout contains 169 files 
 | `LICENSE` | Licensing | Missing at baseline | None | Keep | A license needs an explicit choice |
 
 Knip was unavailable in the local npm cache. The audit used the installed TypeScript resolver, manual searches, and configuration checks. Ordinary imports do not cover peer dependencies, CSS tooling, or framework-discovered modules, so those were checked separately. No duplicate source tree was found. CLI output in the seed and verification scripts is intentional.
+
+The npm registry retry was denied by automatic review because it would disclose dependency metadata. The baseline manifests remain intact.
