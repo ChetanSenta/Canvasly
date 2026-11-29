@@ -14,6 +14,7 @@ import {
   SELECTION_HANDLE_HIT_RADIUS,
   selectionHandlePositions,
   selectionFrame,
+  linearEditHandles,
   rotatePointDeg,
   marqueeIntersects,
   resizeDrag,
@@ -21,18 +22,16 @@ import {
   scalePatch,
   rotatePatch,
 } from "@/lib/selection";
+import type { CursorTarget } from "@/lib/canvasCursor";
 import { hitTestElement } from "@/lib/hitTest";
 import { expandGroupSelection } from "@/lib/groups";
 import { rerouteBoundBoard } from "@/features/library/adapter";
 
-const RESIZE_CURSOR: Record<HandleId, string> = {
-  nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize",
-  e: "ew-resize", w: "ew-resize", n: "ns-resize", s: "ns-resize",
-};
 const CLICK_SLOP = 3; // screen px — drag smaller than this counts as click
 
 type SelectDrag =
   | { kind: "marquee"; start: Point }
+  | { kind: "endpoint"; element: BoardElement; index: number; start: Point; origin: Point; insert: boolean }
   | {
       kind: "move";
       startPointer: Point;
@@ -49,17 +48,6 @@ function toWorldFromEvent(e: KonvaEventObject<MouseEvent>): Point | null {
   const pos = stage?.getPointerPosition();
   if (!pos) return null;
   return screenToWorld(pos.x, pos.y, useUIStore.getState().viewport);
-}
-
-/** Screen-space distance between the event pointer and a world point. */
-function screenDist(e: KonvaEventObject<MouseEvent>, world: Point): number {
-  const stage = e.target.getStage();
-  const pos = stage?.getPointerPosition();
-  if (!pos) return Infinity;
-  const vp = useUIStore.getState().viewport;
-  const sx = world.x * vp.zoom + vp.x;
-  const sy = world.y * vp.zoom + vp.y;
-  return Math.hypot(pos.x - sx, pos.y - sy);
 }
 
 /**
@@ -83,11 +71,11 @@ export function useSelectInteraction() {
   /** Topmost element under the pointer (array order = z-order). Locked
    *  elements are not click-selectable (right-click in CanvasStage can
    *  still target them to unlock). */
-  const hitTest = (p: Point): BoardElement | null => {
+  const hitTest = (p: Point, includeLocked = false): BoardElement | null => {
     const tol = 4 / useUIStore.getState().viewport.zoom;
     const els = useElementStore.getState().elements;
     for (let i = els.length - 1; i >= 0; i--) {
-      if (els[i].locked) continue;
+      if (els[i].locked && !includeLocked) continue;
       if (hitTestElement(els[i], p, tol)) return els[i];
     }
     return null;
@@ -95,31 +83,61 @@ export function useSelectInteraction() {
 
   /** Which control (if any) is under the pointer for the current selection. */
   const controlAt = (
-    e: KonvaEventObject<MouseEvent>
+    point: Point
   ): "rotate" | HandleId | null => {
     const sel = selectedElements();
     if (sel.length === 0 || sel.some((element) => element.locked)) return null;
     const { bounds: b, rotation } = selectionFrame(sel);
     const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 
+    const zoom = useUIStore.getState().viewport.zoom;
+    const distance = (world: Point) =>
+      Math.hypot(point.x - world.x, point.y - world.y) * zoom;
     // Rotate handle: top-center, 30px above the box
-    const rotateAt = { x: b.x + b.width / 2, y: b.y - ROTATION_HANDLE_OFFSET / useUIStore.getState().viewport.zoom };
-    if (screenDist(e, rotatePointDeg(rotateAt, center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS + 2) return "rotate";
+    const rotateAt = { x: b.x + b.width / 2, y: b.y - ROTATION_HANDLE_OFFSET / zoom };
+    if (distance(rotatePointDeg(rotateAt, center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS + 2) return "rotate";
 
+    if (sel.length === 1 && linearEditHandles(sel[0]).length) return null;
     const positions = selectionHandlePositions(b);
     for (const id of HANDLES) {
-      if (screenDist(e, rotatePointDeg(positions[id], center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS) return id;
+      if (distance(rotatePointDeg(positions[id], center, rotation)) <= SELECTION_HANDLE_HIT_RADIUS) return id;
     }
     return null;
   };
 
-  const onPointerDown = (e: KonvaEventObject<MouseEvent>): boolean => {
+  function endpointAt(point: Point) {
+    const selected = selectedElements();
+    if (selected.length !== 1) return null;
+    const element = selected[0];
+    const radius = SELECTION_HANDLE_HIT_RADIUS / useUIStore.getState().viewport.zoom;
+    const handle = linearEditHandles(element).find((candidate) =>
+      Math.hypot(point.x - candidate.x, point.y - candidate.y) <= radius);
+    return handle ? { element, handle } : null;
+  }
+
+  const onPointerDown = (e: KonvaEventObject<MouseEvent>, canEdit: boolean): boolean => {
     if (e.evt.button !== 0) return false;
     const p = toWorldFromEvent(e);
     if (!p) return false;
 
+    if (!canEdit) {
+      const hit = hitTest(p, true);
+      setSelectedIds(hit ? [hit.id] : []);
+      return true;
+    }
+
+    const endpoint = endpointAt(p);
+    if (endpoint) {
+      const { element, handle } = endpoint;
+      dragRef.current = {
+        kind: "endpoint", element, index: handle.index, start: p,
+        origin: handle, insert: handle.insert,
+      };
+      return true;
+    }
+
     // 1. Controls (resize/rotate handles) beat element hits
-    const control = controlAt(e);
+    const control = controlAt(p);
     if (control === "rotate") {
       const sel = selectedElements();
       const { bounds: b } = selectionFrame(sel);
@@ -178,6 +196,11 @@ export function useSelectInteraction() {
       return true;
     }
 
+    if (!e.evt.shiftKey && insideMultiSelection(p)) {
+      dragRef.current = { kind: "move", startPointer: p, snapshot: selectedElements() };
+      return true;
+    }
+
     // 3. Empty canvas → marquee
     if (!e.evt.shiftKey) setSelectedIds([]);
     dragRef.current = { kind: "marquee", start: p };
@@ -193,6 +216,16 @@ export function useSelectInteraction() {
     const store = useElementStore.getState();
 
     switch (drag.kind) {
+      case "endpoint": {
+        const dx = p.x - drag.start.x;
+        const dy = p.y - drag.start.y;
+        if (drag.insert && Math.hypot(dx, dy) * useUIStore.getState().viewport.zoom < CLICK_SLOP) return true;
+        const points = [...(drag.element.points ?? [])];
+        points.splice(drag.index, drag.insert ? 0 : 2,
+          drag.origin.x - drag.element.x + dx, drag.origin.y - drag.element.y + dy);
+        store.updateElements([{ id: drag.element.id, patch: { points } }]);
+        return true;
+      }
       case "marquee": {
         setMarquee({
           x: Math.min(drag.start.x, p.x),
@@ -316,19 +349,30 @@ export function useSelectInteraction() {
     setMarquee(null);
   };
 
-  const cursorAt = (e: KonvaEventObject<MouseEvent>) => {
-    const drag = dragRef.current;
-    if (drag?.kind === "resize") return RESIZE_CURSOR[drag.handle];
-    if (drag?.kind === "rotate") return "grabbing";
-    if (drag?.kind === "move") return "move";
-    if (drag?.kind === "marquee") return "crosshair";
-    const control = controlAt(e);
-    if (control === "rotate") return "grab";
-    if (control) return RESIZE_CURSOR[control];
-    const point = toWorldFromEvent(e);
-    if (point && selectedElements().some((element) => !element.locked && hitTestElement(element, point, 4 / useUIStore.getState().viewport.zoom))) return "move";
-    return "default";
-  };
+  function insideMultiSelection(point: Point) {
+    const selected = selectedElements();
+    if (selected.length < 2 || selected.some((element) => element.locked)) return false;
+    const { bounds } = selectionFrame(selected);
+    return point.x >= bounds.x && point.x <= bounds.x + bounds.width &&
+      point.y >= bounds.y && point.y <= bounds.y + bounds.height;
+  }
 
-  return { cursorAt, marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp, cancel };
+  function cursorTarget(point: Point): CursorTarget {
+    if (endpointAt(point)) return "endpoint";
+    const control = controlAt(point);
+    if (control === "rotate") return control;
+    if (control) return { handle: control, rotation: selectionFrame(selectedElements()).rotation };
+    const hit = hitTest(point, true);
+    if (hit?.locked) return "locked";
+    return hit || insideMultiSelection(point) ? "object" : "empty";
+  }
+
+  function cursorDrag(): CursorTarget | "marquee" | undefined {
+    const drag = dragRef.current;
+    if (drag?.kind === "resize") return { handle: drag.handle, rotation: drag.rotation };
+    if (drag?.kind === "move") return "object";
+    return drag?.kind;
+  }
+
+  return { cursorTarget, cursorDrag, marquee, selectedIds, onPointerDown, onPointerMove, onPointerUp, cancel };
 }

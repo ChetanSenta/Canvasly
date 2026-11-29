@@ -2,15 +2,16 @@
 
 import { CANVAS_ID, isCanvasShortcut } from "@/lib/canvasKeyboard";
 
-import { memo, useEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useCallback, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Stage, Layer, Shape as KonvaShape, Line, Arrow, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
 import { useUIStore, ToolType } from "@/lib/store/uiStore";
 import { elementKindLabel, useElementStore, type BoardElement } from "@/lib/store/elementStore";
 import { useRoomStore } from "@/lib/store/roomStore";
+import { ERASER_CURSOR_RADIUS, getCursor } from "@/lib/canvasCursor";
 import { screenToWorld, zoomAroundPoint, MIN_ZOOM, MAX_ZOOM } from "@/lib/geometry";
-import { elementCenter, selectionFrame, unionBounds } from "@/lib/selection";
+import { elementCenter, linearEditHandles, selectionFrame, unionBounds } from "@/lib/selection";
 import {
   drawShapeRough, drawPencil, drawShapePathRough, drawArrowWithCaps,
   needsCapArrow, measureText, TEXT_LINE_HEIGHT,
@@ -410,7 +411,11 @@ export function CanvasStage() {
   const selection = useMemo(() => {
     if (selectedIdSet.size === 0) return null;
     const selectedElements = elements.filter((element) => selectedIdSet.has(element.id));
-    return selectedElements.length ? selectionFrame(selectedElements) : null;
+    if (!selectedElements.length) return null;
+    return {
+      ...selectionFrame(selectedElements),
+      lineHandles: selectedElements.length === 1 ? linearEditHandles(selectedElements[0]) : [],
+    };
   }, [elements, selectedIdSet]);
   const canvasOptions = useMemo(() => elements.map((element, index) => (
     <div key={element.id} id={`canvas-element-${element.id}`} role="option"
@@ -590,8 +595,89 @@ export function CanvasStage() {
 
   // Drag handlers for Hand Tool or Spacebar
   const isHandMode = activeTool === "hand" || isSpacePressed;
-  const canvasCursor = isHandMode ? (isPanning ? "grabbing" : "grab") :
-    activeTool === "text" ? "text" : activeTool === "select" ? "default" : "crosshair";
+  const cursorPoint = useRef<{ x: number; y: number; editing: boolean } | null>(null);
+  const cursorFrame = useRef<number | null>(null);
+  const applyCursor = useRef<() => void>(() => {});
+  const refreshCursor = useCallback(() => {
+    if (cursorFrame.current !== null) return;
+    cursorFrame.current = requestAnimationFrame(() => {
+      cursorFrame.current = null;
+      applyCursor.current();
+    });
+  }, []);
+
+  // Keep the pending frame current across tool, selection and viewport changes.
+  useLayoutEffect(() => {
+    applyCursor.current = () => {
+      const wrapper = containerRef.current;
+      const stage = stageRef.current;
+      if (!wrapper || !stage) return;
+
+      const { activeTool: tool, viewport: currentViewport } = useUIStore.getState();
+      const pointer = cursorPoint.current;
+      const drag = select.cursorDrag();
+      const target = pointer?.editing && editingEl ? "text" : pointer && tool === "select" && canEdit && !drag && !isPanning && !isSpacePressed
+        ? select.cursorTarget(screenToWorld(pointer.x, pointer.y, currentViewport))
+        : "empty";
+      const cursor = getCursor({ tool, target, drag, canEdit, panning: isPanning, space: isSpacePressed });
+      for (const node of [wrapper, stage.container()]) {
+        if (node.dataset.appliedCursor === cursor) continue;
+        node.style.cursor = cursor;
+        node.dataset.appliedCursor = cursor;
+      }
+    };
+    refreshCursor();
+  });
+
+  function resetPointerInteraction() {
+    setIsPanning(false);
+    pinchRef.current = null;
+    select.cancel();
+    undoManager.stopCapturing();
+    if (isDrawingRef.current) {
+      isDrawingRef.current = false;
+      drawStartRef.current = null;
+      useElementStore.getState().discardDraft();
+    }
+    if (isShapeDrawingRef.current) {
+      isShapeDrawingRef.current = false;
+      shapeCtlRef.current?.cancel();
+      shapeCtlRef.current = null;
+      setShapeDraft(null);
+    }
+    if (isErasingRef.current) {
+      isErasingRef.current = false;
+      eraseSetRef.current = new Set();
+      setEraseSet(new Set());
+    }
+    refreshCursor();
+  }
+
+  const resetOutsideStage = useEffectEvent((event: PointerEvent) => {
+    if (!stageRef.current?.container().contains(event.target as Node)) resetPointerInteraction();
+  });
+  const cancelPointer = useEffectEvent(() => resetPointerInteraction());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const modifiers = (event: KeyboardEvent) => {
+      if (event.code === "Space" || event.key === "Alt" || event.key === "Shift") refreshCursor();
+    };
+    window.addEventListener("keydown", modifiers, options);
+    window.addEventListener("keyup", modifiers, options);
+    window.addEventListener("blur", () => {
+      setIsSpacePressed(false);
+      cancelPointer();
+    }, options);
+    window.addEventListener("pointerup", (event) => resetOutsideStage(event), options);
+    window.addEventListener("pointercancel", () => cancelPointer(), options);
+    return () => {
+      controller.abort();
+      if (cursorFrame.current !== null) cancelAnimationFrame(cursorFrame.current);
+      cursorFrame.current = null;
+    };
+  }, [refreshCursor]);
 
   // Viewport culling (Phase 13): world rect currently on screen + margin.
   // Offscreen ElementNodes get Konva visible=false (exportPNG re-shows them).
@@ -604,7 +690,7 @@ export function CanvasStage() {
   // Hit-test every element under a world point (used by the eraser).
   // Locked elements are immune to the eraser.
   const collectHits = (p: { x: number; y: number }): string[] => {
-    const tolerance = 8 / useUIStore.getState().viewport.zoom; // ~8px screen
+    const tolerance = ERASER_CURSOR_RADIUS / useUIStore.getState().viewport.zoom;
     return useElementStore
       .getState()
       .elements.filter((el) => !el.locked && hitTestElement(el, p, tolerance))
@@ -700,8 +786,6 @@ export function CanvasStage() {
     // Pan: hand tool, spacebar, or middle click
     if (isHandMode || e.evt.button === 1 /* middle click */) {
       setIsPanning(true);
-      const stage = e.target.getStage();
-      if (stage) stage.container().style.cursor = "grabbing";
       return;
     }
 
@@ -718,7 +802,8 @@ export function CanvasStage() {
 
     // Select tool: click/shift-click, marquee, move, resize, rotate
     if (activeTool === "select") {
-      select.onPointerDown(e);
+      select.onPointerDown(e, canEdit);
+      refreshCursor();
       return;
     }
 
@@ -811,12 +896,11 @@ export function CanvasStage() {
 
   // Double-click a text element, library shape, or labeled arrow (select tool)
   // → edit its label in place.
-  const handleDblClick = (e: KonvaEventObject<MouseEvent>) => {
-    if (!canEdit) return;
-    if (activeTool !== "select") return;
-    const pos = e.target.getStage()?.getPointerPosition();
-    if (!pos) return;
-    const p = toWorld(pos);
+  const handleDblClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!canEdit || activeTool !== "select" ||
+        !stageRef.current?.container().contains(event.target as Node)) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const p = toWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top });
     const tol = 4 / useUIStore.getState().viewport.zoom;
     const els = useElementStore.getState().elements;
     const editable = (el: BoardElement) => el.type === "text" || isBoardLabel(el);
@@ -843,7 +927,6 @@ export function CanvasStage() {
     const pos = stage?.getPointerPosition();
 
     // Select tool drag (move/resize/rotate/marquee)
-    if (stage) stage.container().style.cursor = activeTool === "select" && canEdit && !isHandMode ? select.cursorAt(e) : canvasCursor;
     if (activeTool === "select") {
       select.onPointerMove(e);
       return;
@@ -896,13 +979,14 @@ export function CanvasStage() {
   const handlePointerUp = (e: KonvaEventObject<MouseEvent>) => {
     if (isPanning) {
       setIsPanning(false);
-      const stage = containerRef.current?.querySelector("canvas")?.parentElement;
-      if (stage) stage.style.cursor = isHandMode ? "grab" : canvasCursor;
+      select.cancel();
+      undoManager.stopCapturing();
+      refreshCursor();
+      return;
     }
     if (activeTool === "select") {
       select.onPointerUp(e);
-      const stage = e.target.getStage();
-      if (stage) stage.container().style.cursor = canEdit && !isHandMode ? select.cursorAt(e) : canvasCursor;
+      refreshCursor();
       // Close the capture window so the next drag is a separate undo step.
       undoManager.stopCapturing();
       return;
@@ -950,6 +1034,21 @@ export function CanvasStage() {
       data-board-cursor-surface=""
       className="pointer-events-auto absolute inset-0 bg-canvas overflow-hidden"
       onContextMenu={handleContextMenu}
+      onDoubleClick={handleDblClick}
+      onPointerLeave={() => {
+        cursorPoint.current = null;
+        refreshCursor();
+      }}
+      onPointerMoveCapture={(event) => {
+        if (event.pointerType === "touch") return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        cursorPoint.current = {
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+          editing: event.target instanceof HTMLTextAreaElement,
+        };
+        refreshCursor();
+      }}
       onDragOver={(e) => {
         e.preventDefault(); // allow dropping image files
       }}
@@ -966,7 +1065,6 @@ export function CanvasStage() {
         void insertImageFile(file, at);
       }}
       style={{
-        cursor: canvasCursor,
         // Touch (Phase 13): keep the browser from scrolling/zooming the page
         // so drags, pinch, and drawing reach the stage instead.
         touchAction: "none",
@@ -1012,11 +1110,8 @@ export function CanvasStage() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
-        onDblClick={handleDblClick}
         x={viewport.x}
         y={viewport.y}
-        style={{ cursor: canvasCursor }}
         scaleX={viewport.zoom}
         scaleY={viewport.zoom}
       >
@@ -1046,6 +1141,7 @@ export function CanvasStage() {
         {/* Helper layer for selection UI (bbox, handles, marquee) */}
         <Layer>
           <SelectionLayer
+            lineHandles={canEdit ? selection?.lineHandles ?? [] : []}
             bounds={fittedLabel ? unionBounds([fittedLabel]) : selection?.bounds ?? null}
             rotation={fittedLabel ? 0 : selection?.rotation}
             editingStroke={editingEl && isBoardLabel(editingEl) ? editingEl.stroke : undefined}

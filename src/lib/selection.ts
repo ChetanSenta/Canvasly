@@ -26,6 +26,27 @@ export const SELECTION_HANDLE_SIZE = 8;
 export const SELECTION_HANDLE_HIT_RADIUS = 8;
 export const ROTATION_HANDLE_OFFSET = 30;
 
+/** Free line/arrow edit points. Bound connectors retain their routing controls. */
+export function linearEditHandles(element: BoardElement) {
+  const points = element.points;
+  if ((element.type !== "line" && element.type !== "arrow") || !points ||
+      points.length < 4 || element.startId || element.endId || element.rotation || element.locked) return [];
+
+  const handles = [];
+  for (let index = 0; index < points.length; index += 2) {
+    handles.push({ x: element.x + points[index], y: element.y + points[index + 1], index, insert: false });
+  }
+  if (points.length === 4) {
+    handles.push({
+      x: (handles[0].x + handles[1].x) / 2,
+      y: (handles[0].y + handles[1].y) / 2,
+      index: 2,
+      insert: true,
+    });
+  }
+  return handles;
+}
+
 export function selectionHandlePositions({ x, y, width, height }: Rect): Record<HandleId, Point> {
   const right = x + width;
   const bottom = y + height;
@@ -113,10 +134,10 @@ export function unionBounds(els: BoardElement[]): Rect {
 }
 
 /** Scale a point away from an anchor by per-axis factors. */
-/** Single text selections keep their handles aligned with the text baseline. */
+/** Single box-based selections keep handles aligned with the element. */
 export function selectionFrame(elements: BoardElement[]) {
   const [element] = elements;
-  if (elements.length === 1 && element.type === "text") {
+  if (elements.length === 1 && !element.points) {
     return { bounds: elementLocalRect(element), rotation: element.rotation || 0 };
   }
   return { bounds: unionBounds(elements), rotation: 0 };

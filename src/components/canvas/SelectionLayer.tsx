@@ -1,10 +1,11 @@
 "use client";
 
 import { Rect, Line, Circle, Group } from "react-konva";
-import { HANDLES, ROTATION_HANDLE_OFFSET, SELECTION_HANDLE_SIZE, selectionHandlePositions, type Rect as Bounds } from "@/lib/selection";
+import { HANDLES, ROTATION_HANDLE_OFFSET, SELECTION_HANDLE_SIZE, selectionHandlePositions, linearEditHandles, type Rect as Bounds } from "@/lib/selection";
 import { useThemeStore } from "@/lib/store/themeStore";
 
 interface SelectionLayerProps {
+  lineHandles: ReturnType<typeof linearEditHandles>;
   /** Union bounds of the selection (world coords), or null if empty. */
   bounds: Bounds | null;
   rotation?: number;
@@ -20,7 +21,7 @@ interface SelectionLayerProps {
  * rotate handle, and the in-progress marquee. Lives in the helper layer.
  * Colors follow the theme (Konva can't read CSS vars).
  */
-export function SelectionLayer({ bounds, rotation = 0, editingStroke, marquee, scale }: SelectionLayerProps) {
+export function SelectionLayer({ lineHandles, bounds, rotation = 0, editingStroke, marquee, scale }: SelectionLayerProps) {
   const theme = useThemeStore((s) => s.theme);
   const accent = theme === "dark" ? "#aaaaaa" : "#5e5954";
   const handleFill = theme === "dark" ? "#1f1f1f" : "#fdfaf5";
@@ -81,7 +82,12 @@ export function SelectionLayer({ bounds, rotation = 0, editingStroke, marquee, s
             strokeWidth={1.5 * scale}
             listening={false}
           />
-          {handles && HANDLES.map((id) => (
+          {lineHandles.map((handle) => (
+            <Circle key={`${handle.index}-${handle.insert}`} x={handle.x} y={handle.y}
+              radius={(handle.insert ? 3 : 4) * scale} fill={handleFill}
+              stroke={accent} strokeWidth={1.5 * scale} listening={false} />
+          ))}
+          {!lineHandles.length && handles && HANDLES.map((id) => (
             <Rect
               key={id}
               x={handles[id].x - hs / 2}

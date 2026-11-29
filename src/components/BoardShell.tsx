@@ -160,7 +160,7 @@ export function BoardShell({
 
   return (
     <div
-      className="relative h-dvh w-full overflow-hidden bg-canvas"
+      className="relative h-dvh w-full overflow-hidden bg-canvas [&_button:enabled]:cursor-pointer"
       onPointerMove={(event) => {
         const surface = event.target instanceof Element
           ? event.target.closest("[data-board-cursor-surface]")
