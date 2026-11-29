@@ -34,7 +34,7 @@ export function UserMenu({
   compact?: boolean;
 }) {
   const router = useRouter();
-  const loginHref = `/login?next=${encodeURIComponent(nextPath)}`;
+  const loginHref = `/sign-in?next=${encodeURIComponent(nextPath)}`;
 
   const signOut = async () => {
     const { error } = await authClient.signOut();
@@ -110,7 +110,7 @@ export function UserMenu({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/signup" className="cursor-pointer">
+              <Link href="/sign-up" className="cursor-pointer">
                 <UserPlus className="h-4 w-4" aria-hidden />
                 Create account
               </Link>

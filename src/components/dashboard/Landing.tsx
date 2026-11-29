@@ -1,15 +1,9 @@
 import Image from "next/image";
-import localFont from "next/font/local";
 import Link from "next/link";
 import { ArrowRight, Cloud, Share2, Users } from "lucide-react";
 import { JoinRoomForm } from "@/components/rooms/JoinRoomForm";
 import { Button } from "@/components/ui/button";
-
-const landingFont = localFont({
-  src: "../../app/fonts/geist-latin.woff2",
-  weight: "100 900",
-  display: "swap",
-});
+import { canvaslyFont, Wordmark } from "@/components/Wordmark";
 
 const FEATURES = [
   { icon: Cloud, title: "Boards save automatically", body: "Pick up where you left off from any device." },
@@ -20,25 +14,16 @@ const REPOSITORY = "https://github.com/ChetanSenta/live_board";
 const JOIN_ID = "join-board";
 const CONTAINER = "mx-auto w-full max-w-[75rem] px-4 sm:px-6 lg:px-8";
 
-function Wordmark() {
-  return (
-    <Link prefetch={false} href="/" className="inline-flex shrink-0 items-center gap-2 rounded-lg font-semibold text-text-strong">
-      <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-text-strong font-black text-surface">C</span>
-      Canvasly
-    </Link>
-  );
-}
-
 export function Landing({ dbReady }: { dbReady: boolean }) {
   return (
-    <div className={`${landingFont.className} flex min-h-dvh flex-col bg-canvas text-text`}>
+    <div className={`${canvaslyFont.className} flex min-h-dvh flex-col bg-canvas text-text`}>
       <a href="#landing-main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-modal focus:rounded-lg focus:bg-surface focus:p-3">Skip to content</a>
       <header className="landing-header sticky top-0 z-toolbar border-b border-border bg-canvas/95 pt-[env(safe-area-inset-top)]">
         <div className={`${CONTAINER} flex items-center justify-between gap-2 py-2`}>
           <Wordmark />
           <nav aria-label="Account" className="flex gap-1 sm:gap-2">
-            <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/login">Sign in</Link></Button>
-            <Button asChild className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/signup">Create account</Link></Button>
+            <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-in">Sign in</Link></Button>
+            <Button asChild className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-up">Create account</Link></Button>
           </nav>
         </div>
       </header>
@@ -51,7 +36,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
             </h1>
             <p className="text-base text-text-muted sm:text-lg">Draw, plan, and share ideas together.</p>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button asChild size="lg" className="px-4"><Link prefetch={false} href="/signup">Start drawing, free <ArrowRight aria-hidden="true" /></Link></Button>
+              <Button asChild size="lg" className="px-4"><Link prefetch={false} href="/sign-up">Start drawing, free <ArrowRight aria-hidden="true" /></Link></Button>
               <Button asChild variant="outline" size="lg" className="px-4"><a href={`#${JOIN_ID}`}>Try without an account</a></Button>
             </div>
             {!dbReady && <p className="text-sm text-text-muted">Board access will be available once the database is configured.</p>}
@@ -65,7 +50,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
               <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
             </div>
             <Button asChild variant="outline" className="min-h-11 w-full border-border-strong">
-              <Link prefetch={false} href="/signup">Create an account to save boards</Link>
+              <Link prefetch={false} href="/sign-up">Create an account to save boards</Link>
             </Button>
             <p className="mt-3 text-sm text-text-muted">Private boards require sign-in and an invite.</p>
           </section>

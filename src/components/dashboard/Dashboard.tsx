@@ -85,7 +85,7 @@ export function Dashboard({ user, rooms }: { user: BoardUser; rooms: DashboardRo
         body: JSON.stringify({}),
       });
       if (response.status === 401) {
-        router.push("/login?next=%2F");
+        router.push("/sign-in?next=%2F");
         return;
       }
       if (!response.ok) throw new Error(await readError(response));

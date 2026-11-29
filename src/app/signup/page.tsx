@@ -1,22 +1,11 @@
 import { redirect } from "next/navigation";
-import { AuthForm } from "@/components/auth/AuthForm";
-import { isGoogleAuthEnabled } from "@/lib/auth";
-import { getSession } from "@/lib/session";
 import { safeNextPath } from "@/lib/navigation";
 
-export const metadata = { title: "Create an account | Canvasly" };
-
-export const dynamic = "force-dynamic";
-
-export default async function SignupPage({
+export default async function LegacyAuthPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const params = await searchParams;
-  const next = safeNextPath(params.next);
-  const session = await getSession();
-  if (session) redirect(next);
-
-  return <AuthForm mode="signup" nextPath={next} googleEnabled={isGoogleAuthEnabled} />;
+  const { next } = await searchParams;
+  redirect(next ? `/sign-up?next=${encodeURIComponent(safeNextPath(next))}` : "/sign-up");
 }

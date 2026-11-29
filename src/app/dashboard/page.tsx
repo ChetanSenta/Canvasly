@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const session = await getSession();
-  if (!session) redirect("/login?next=%2Fdashboard");
+  if (!session) redirect("/sign-in?next=%2Fdashboard");
 
   let rooms: Awaited<ReturnType<typeof listRoomsForUser>> | null = null;
   try {

@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (!sessionCookie && pathname.startsWith("/dashboard")) {
-    const login = new URL("/login", request.url);
+    const login = new URL("/sign-in", request.url);
     login.searchParams.set("next", pathname);
     return NextResponse.redirect(login);
   }

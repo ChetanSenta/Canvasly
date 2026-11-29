@@ -41,6 +41,10 @@ const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 
 export const auth = betterAuth({
   appName: "Canvasly",
+  logger: {
+    level: "error",
+    log: () => console.error("[auth] An internal error occurred"),
+  },
   baseURL,
   secret: resolveSecret(),
   database: drizzleAdapter(db, {
@@ -53,6 +57,7 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     maxPasswordLength: 128,
     requireEmailVerification: false,
+    autoSignIn: true,
   },
   socialProviders:
     googleClientId && googleClientSecret

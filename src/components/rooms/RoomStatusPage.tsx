@@ -31,7 +31,7 @@ export function RoomStatusPage({
 }) {
   const copy = COPY[kind];
   const Icon = copy.icon;
-  const next = kind === "private" && roomId ? `/login?next=${encodeURIComponent(`/r/${roomId}`)}` : "/login";
+  const next = kind === "private" && roomId ? `/sign-in?next=${encodeURIComponent(`/r/${roomId}`)}` : "/sign-in";
 
   return (
     <main className="flex min-h-dvh items-center justify-center overflow-y-auto bg-canvas px-4 py-10">
