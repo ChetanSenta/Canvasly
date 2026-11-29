@@ -2,12 +2,20 @@
 
 **Release status: no-go for public production.** The realtime transport needs application-level authorization before boards can be treated as private or viewer roles can be trusted across peers. See [RELEASE_AUDIT.md](RELEASE_AUDIT.md). Use a disposable staging environment for the steps below.
 
-## Database and application
+## Render web service and database
 
-1. Create a PostgreSQL database and a separate staging database. Set `DATABASE_URL` to your provider’s pooled URL with TLS for the app. Run migrations with a direct connection if your provider recommends it. Set the direct URL only for the migration command.
-2. Install with `npm ci --legacy-peer-deps`. Run `npm run db:migrate` against the target database before starting the application. Keep demo seeding confined to isolated local and CI databases.
-3. Import this repository into Vercel as a Next.js project on Node 24. Add an HTTPS custom domain. Keep preview and production secrets, databases, signaling deployments, and OAuth credentials separate.
-4. Configure the app variables below before the build. Trigger a deployment after changing a `NEXT_PUBLIC_` variable because Next.js embeds these variables in the browser bundle. Verify `/api/health` returns HTTP 200 after deployment.
+1. Create a Render PostgreSQL database for staging. Create a Node Web Service from the GitHub repository on `main`, in the same region. Leave Root Directory blank so Render reads the root `.nvmrc` (Node 24).
+2. Set the commands and health check below. Configure the environment variables before the first build, including the HTTPS app origin and the signaling Worker URL.
+
+| Render setting | Value |
+| --- | --- |
+| Build Command | `npm ci --include=dev --legacy-peer-deps && npm run build` |
+| Start Command | `npm start -- --hostname 0.0.0.0` |
+| Health Check Path | `/api/health` |
+| Pre-Deploy Command (paid service) | `npm run db:migrate` |
+
+3. Set the web service's `DATABASE_URL` to the database's internal URL. If your service has no pre-deploy command, run `npm run db:migrate` from a trusted terminal with the staging database's external URL supplied as `DATABASE_URL` before deploying. Repeat when you add migrations. Use a fresh database for the initial migration and keep demo seeding local or in CI.
+4. Deploy and verify `/api/health` returns HTTP 200. Create a test account and board, draw, reload to verify persistence, share, and export. Rebuild after changes to `NEXT_PUBLIC_` variables because Next.js embeds them at build time.
 
 | Variable | Purpose |
 | --- | --- |
@@ -21,7 +29,7 @@
 | `NEXT_PUBLIC_WEBRTC_SIGNALING_URLS` | Comma-separated WSS signaling URLs |
 | `NEXT_PUBLIC_WEBRTC_ROOM_KEY` | Optional public signaling password. Treat it as public configuration |
 
-Without Vercel, run `npm run build` then `npm start` behind a TLS reverse proxy. Supply the same variables and canonical origin.
+See [Deploy a Next.js App on Render](https://render.com/docs/deploy-nextjs-app) and [Render deploy commands](https://render.com/docs/deploys).
 
 ## Cloudflare signaling
 
