@@ -39,7 +39,7 @@ export function EmptyState() {
       <div className="pointer-events-auto m-auto flex flex-col items-center gap-5 text-center">
         <div className="select-none">
           <h2 className="text-2xl font-semibold text-text-strong md:text-3xl">
-            Welcome to your board
+            Welcome to Canvasly
           </h2>
           <p className="mt-1.5 text-sm text-text-muted">
             {canEdit ? "Draw something, or start from an action below. Everyone in this room sees it live." : "You have view-only access to this board."}

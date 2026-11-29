@@ -14,9 +14,9 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
         <Link href="/" className="flex items-center gap-2">
           <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-text-strong text-surface">
-            <span className="text-base font-black">L</span>
+            <span className="text-base font-black">C</span>
           </span>
-          <span className="text-sm font-semibold text-text-strong">live_board<span className="sr-only"> home</span></span>
+          <span className="text-sm font-semibold text-text-strong">Canvasly<span className="sr-only"> home</span></span>
         </Link>
         <nav className="flex items-center gap-2">
           <Link
@@ -45,8 +45,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
             <span className="text-text-muted"> infinite canvas.</span>
           </h1>
           <p className="max-w-lg text-base leading-relaxed text-text-muted">
-            Draw, diagram and brainstorm with your team in real time. No install,
-            no friction — share a link, or invite people to a private board.
+            Draw, plan, and share ideas together.
           </p>
 
           <div className="flex flex-col gap-2 sm:flex-row">

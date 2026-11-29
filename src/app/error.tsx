@@ -10,7 +10,7 @@ export default function PageError({ reset }: { reset: () => void }) {
       <p className="text-text-muted">Check your connection and try again.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={reset}>Try again</Button>
-        <Link href="/" className="rounded-md px-3 py-2 underline">Back to Live Board</Link>
+        <Link href="/" className="rounded-md px-3 py-2 underline">Back to Canvasly</Link>
       </div>
     </main>
   );

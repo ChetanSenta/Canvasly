@@ -118,17 +118,17 @@ export function AuthForm({
           <Link
             href="/"
             className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-text-strong text-surface"
-            aria-label="Live Board home"
+            aria-label="Canvasly home"
           >
-            <span className="text-lg font-black">L</span>
+            <span className="text-lg font-black">C</span>
           </Link>
           <h1 className="text-xl font-semibold text-text-strong">
             {isLogin ? "Welcome back" : "Create your account"}
           </h1>
           <p className="text-sm text-text-muted">
             {isLogin
-              ? "Sign in to save boards, invite people and keep your work across devices."
-              : "Save your boards to the cloud and control who can edit them."}
+              ? "Sign in to Canvasly to save boards and invite collaborators."
+              : "Create a Canvasly account to save boards and invite collaborators."}
           </p>
         </div>
 
@@ -269,7 +269,7 @@ export function AuthForm({
 
         <div className="space-y-3 text-center text-sm text-text-muted">
           <p>
-            {isLogin ? "New to Live Board?" : "Already have an account?"}{" "}
+            {isLogin ? "New to Canvasly?" : "Already have an account?"}{" "}
             <Link href={otherHref} className="font-medium text-text-strong underline-offset-4 hover:underline">
               {isLogin ? "Create an account" : "Sign in"}
             </Link>

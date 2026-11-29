@@ -4,7 +4,7 @@ import { isGoogleAuthEnabled } from "@/lib/auth";
 import { getSession } from "@/lib/session";
 import { safeNextPath } from "@/lib/navigation";
 
-export const metadata = { title: "Sign in | Live Board" };
+export const metadata = { title: "Sign in | Canvasly" };
 
 export const dynamic = "force-dynamic";
 

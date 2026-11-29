@@ -1,4 +1,6 @@
-# Live Board
+# Canvasly
+
+Draw, plan, and share ideas together.
 
 Collaborative whiteboard with drawing, shape labels, a component library, sharing, and PNG, SVG, and JSON export. Built with Next.js, Konva, Yjs, Better Auth, and PostgreSQL.
 

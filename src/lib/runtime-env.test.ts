@@ -19,6 +19,6 @@ describe("production configuration", () => {
       ...valid,
       BETTER_AUTH_SECRET: secret,
       NEXT_PUBLIC_WEBRTC_SIGNALING_URLS: "ws://signal.example.com",
-    })).toThrow(/^Invalid Live Board production configuration: BETTER_AUTH_SECRET, NEXT_PUBLIC_WEBRTC_SIGNALING_URLS$/);
+    })).toThrow(/^Invalid Canvasly production configuration: BETTER_AUTH_SECRET, NEXT_PUBLIC_WEBRTC_SIGNALING_URLS$/);
   });
 });

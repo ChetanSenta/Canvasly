@@ -118,7 +118,7 @@ async function main() {
           sloppiness: 1,
           edges: "straight",
           rotation: 0,
-          text: "Welcome to Live Board",
+          text: "Welcome to Canvasly",
           fontSize: 32,
           fontFamily: "Inter",
         },

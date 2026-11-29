@@ -7,7 +7,7 @@ import { getSession, userColor } from "@/lib/session";
 
 export async function generateMetadata() {
   const session = await getSession();
-  return { title: session ? "My boards | Live Board" : "Live Board | Collaborative whiteboard" };
+  return { title: session ? "My boards | Canvasly" : "Canvasly | Collaborative whiteboard" };
 }
 
 export const dynamic = "force-dynamic";

@@ -30,7 +30,7 @@ export class Signaling {
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return new Response("live-board signaling — connect via WebSocket\n", {
+      return new Response("Canvasly signaling — connect via WebSocket\n", {
         status: 426,
         headers: { "content-type": "text/plain" },
       });

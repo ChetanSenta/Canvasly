@@ -1,4 +1,4 @@
-# Accessibility checklist
+# Canvasly accessibility checklist
 
 Run `npm run test:a11y` against a seeded local database. Axe checks the dashboard, whiteboard, and Share dialog in both themes.
 

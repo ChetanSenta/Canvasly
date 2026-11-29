@@ -10,13 +10,13 @@ describe("parseRoomJoinInput", () => {
   });
 
   it("accepts full and partial board links", () => {
-    expect(parseRoomJoinInput(`https://liveboard.app/r/${ID}`)).toEqual({ ok: true, roomId: ID });
+    expect(parseRoomJoinInput(`https://canvasly.example/r/${ID}`)).toEqual({ ok: true, roomId: ID });
     expect(parseRoomJoinInput(`http://localhost:3000/r/${ID}/`)).toEqual({ ok: true, roomId: ID });
-    expect(parseRoomJoinInput(`https://liveboard.app/r/${ID}?utm=share#top`)).toEqual({
+    expect(parseRoomJoinInput(`https://canvasly.example/r/${ID}?utm=share#top`)).toEqual({
       ok: true,
       roomId: ID,
     });
-    expect(parseRoomJoinInput(`liveboard.app/r/${ID}`)).toEqual({ ok: true, roomId: ID });
+    expect(parseRoomJoinInput(`canvasly.example/r/${ID}`)).toEqual({ ok: true, roomId: ID });
     expect(parseRoomJoinInput(`/r/${ID}`)).toEqual({ ok: true, roomId: ID });
     expect(parseRoomJoinInput(`r/${ID}`)).toEqual({ ok: true, roomId: ID });
   });
@@ -27,16 +27,16 @@ describe("parseRoomJoinInput", () => {
 
   it("rejects legacy slugs, wrong paths, whitespace and traversal", () => {
     expect(parseRoomJoinInput("brisk-otter-42")).toEqual({ ok: false, error: "invalid" });
-    expect(parseRoomJoinInput("https://liveboard.app/rooms/a1b2c3d4e5f6")).toEqual({
+    expect(parseRoomJoinInput("https://canvasly.example/rooms/a1b2c3d4e5f6")).toEqual({
       ok: false,
       error: "invalid",
     });
-    expect(parseRoomJoinInput(`https://liveboard.app/r/${ID} extra`)).toEqual({
+    expect(parseRoomJoinInput(`https://canvasly.example/r/${ID} extra`)).toEqual({
       ok: false,
       error: "invalid",
     });
     expect(parseRoomJoinInput("../../etc/passwd")).toEqual({ ok: false, error: "invalid" });
-    expect(parseRoomJoinInput("https://liveboard.app/r/short")).toEqual({
+    expect(parseRoomJoinInput("https://canvasly.example/r/short")).toEqual({
       ok: false,
       error: "invalid",
     });

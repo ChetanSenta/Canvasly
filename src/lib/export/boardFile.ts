@@ -129,7 +129,7 @@ function sanitizeElement(raw: unknown): BoardElement | null {
 
 /**
  * Parse and validate a `.json` board file. Throws with a human-readable
- * message when the file isn't a live-board; silently drops individual
+ * message when the file isn't a Canvasly export; silently drops individual
  * elements that don't sanitize.
  */
 export function parseBoardFile(text: string): BoardElement[] {
@@ -145,7 +145,7 @@ export function parseBoardFile(text: string): BoardElement[] {
     (data as BoardFile).type !== "live-board" ||
     !Array.isArray((data as BoardFile).elements)
   ) {
-    throw new Error("Not a live-board export file");
+    throw new Error("Not a Canvasly export file");
   }
   return (data as BoardFile).elements
     .map(sanitizeElement)

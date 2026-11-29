@@ -1,4 +1,4 @@
-# Live Board release audit
+# Canvasly release audit
 
 **Public deployment: no-go.** The snapshot API enforces read and write roles. The current WebRTC document transport needs its own authorization before private rooms and viewer roles can be relied on across peers.
 

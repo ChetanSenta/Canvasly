@@ -5,7 +5,7 @@ import { resolveRoomAccess } from "@/lib/rooms/access";
 import { isValidRoomId } from "@/lib/rooms/id";
 import { getSession, userColor } from "@/lib/session";
 
-export const metadata = { title: "Whiteboard | Live Board", robots: { index: false, follow: false } };
+export const metadata = { title: "Whiteboard | Canvasly", robots: { index: false, follow: false } };
 
 export const dynamic = "force-dynamic";
 

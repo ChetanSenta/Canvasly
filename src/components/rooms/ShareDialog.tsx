@@ -211,7 +211,7 @@ export function ShareDialog({
           <DialogTitle>Share “{roomName || "this board"}”</DialogTitle>
           <DialogDescription>
             {visibility === "private"
-              ? "Only invited members can open this board. Invite people by email or share the link after switching access."
+              ? "Invite people by their Canvasly account email, or switch to link access to share more widely."
               : "Anyone with the link can open the board and draw. Switch to invite-only to restrict access."}
           </DialogDescription>
         </DialogHeader>

@@ -19,6 +19,6 @@ const productionEnv = z.object({
 export function validateProductionEnv(env: Record<string, string | undefined>) {
   const result = productionEnv.safeParse(env);
   if (!result.success) {
-    throw new Error(`Invalid Live Board production configuration: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`);
+    throw new Error(`Invalid Canvasly production configuration: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`);
   }
 }

@@ -1,4 +1,4 @@
-# Deploy Live Board
+# Deploy Canvasly
 
 **Release status: no-go for public production.** The realtime transport needs application-level authorization before boards can be treated as private or viewer roles can be trusted across peers. See [RELEASE_AUDIT.md](RELEASE_AUDIT.md). Use a disposable staging environment for the steps below.
 

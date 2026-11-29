@@ -88,9 +88,9 @@ describe("parseBoardFile validation", () => {
     expect(() => parseBoardFile("{nope")).toThrow("Invalid JSON file");
   });
 
-  it("rejects JSON that isn't a live-board file", () => {
+  it("rejects JSON that isn't a Canvasly export", () => {
     expect(() => parseBoardFile('{"type":"other","elements":[]}')).toThrow(
-      "Not a live-board export file"
+      "Not a Canvasly export file"
     );
     expect(() => parseBoardFile('"just a string"')).toThrow();
     expect(() => parseBoardFile('{"type":"live-board","elements":{}}')).toThrow();

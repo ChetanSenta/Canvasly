@@ -40,6 +40,7 @@ const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 
 export const auth = betterAuth({
+  appName: "Canvasly",
   baseURL,
   secret: resolveSecret(),
   database: drizzleAdapter(db, {

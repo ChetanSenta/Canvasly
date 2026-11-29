@@ -166,11 +166,11 @@ export function Dashboard({ user, rooms }: { user: BoardUser; rooms: DashboardRo
             <Link
               href="/"
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-text-strong text-surface"
-              aria-label="Live Board home"
+              aria-label="Canvasly home"
             >
-              <span className="text-base font-black">L</span>
+              <span className="text-base font-black">C</span>
             </Link>
-            <span className="text-sm font-semibold text-text-strong">live_board</span>
+            <span className="text-sm font-semibold text-text-strong">Canvasly</span>
           </div>
           <div className="flex items-center gap-2">
             <JoinRoomForm compact className="w-full sm:w-64" />

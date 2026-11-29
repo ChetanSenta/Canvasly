@@ -25,7 +25,7 @@ export default {
       const id = env.SIGNALING.idFromName("global");
       return env.SIGNALING.get(id).fetch(request);
     }
-    return new Response("live-board signaling — connect via WebSocket\n", {
+    return new Response("Canvasly signaling — connect via WebSocket\n", {
       status: 200,
       headers: { "content-type": "text/plain" },
     });

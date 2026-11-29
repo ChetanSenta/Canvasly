@@ -7,10 +7,10 @@ const appOrigin = process.env.BETTER_AUTH_URL?.trim();
 
 export const metadata: Metadata = {
   metadataBase: appOrigin ? new URL(appOrigin) : undefined,
-  title: "Live Board",
-  description: "A collaborative whiteboard for drawing, planning, and sharing ideas.",
-  openGraph: { title: "Live Board", description: "Draw, plan, and share ideas on a collaborative whiteboard.", type: "website" },
-  twitter: { card: "summary", title: "Live Board", description: "Draw, plan, and share ideas on a collaborative whiteboard." },
+  title: "Canvasly",
+  description: "Draw, plan, and share ideas together.",
+  openGraph: { title: "Canvasly", description: "Draw, plan, and share ideas together.", type: "website" },
+  twitter: { card: "summary", title: "Canvasly", description: "Draw, plan, and share ideas together." },
 };
 
 export const viewport: Viewport = {

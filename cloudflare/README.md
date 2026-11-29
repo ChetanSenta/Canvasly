@@ -1,4 +1,4 @@
-# Signaling relay
+# Canvasly signaling relay
 
 The Worker and its Durable Object relay WebRTC signaling. The peers exchange board data directly.
 

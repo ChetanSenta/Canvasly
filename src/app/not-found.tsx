@@ -5,7 +5,7 @@ export default function NotFound() {
     <main className="mx-auto grid min-h-dvh max-w-md content-center gap-3 px-6 text-text-strong">
       <h1 className="text-2xl font-semibold">Page not found</h1>
       <p className="text-text-muted">Check the address or return to your boards.</p>
-      <Link href="/" className="w-fit rounded-lg bg-text-strong px-4 py-2 text-surface">Back to Live Board</Link>
+      <Link href="/" className="w-fit rounded-lg bg-text-strong px-4 py-2 text-surface">Back to Canvasly</Link>
     </main>
   );
 }
