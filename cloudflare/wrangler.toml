@@ -8,4 +8,7 @@ bindings = [{ name = "SIGNALING", class_name = "Signaling" }]
 
 [[migrations]]
 tag = "v1"
-new_classes = ["Signaling"]
+new_sqlite_classes = ["Signaling"]
+
+[vars]
+ALLOWED_ORIGINS = "https://canvasly-loss.onrender.com"

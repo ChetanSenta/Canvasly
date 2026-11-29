@@ -2,9 +2,15 @@
 
 **Release status: no-go for public production.** The realtime transport needs application-level authorization before boards can be treated as private or viewer roles can be trusted across peers. See [RELEASE_AUDIT.md](RELEASE_AUDIT.md). Use a disposable staging environment for the steps below.
 
-## Render web service and database
+## Current staging deployment
 
-1. Create a Render PostgreSQL database for staging. Create a Node Web Service from the GitHub repository on `main`, in the same region. Leave Root Directory blank so Render reads the root `.nvmrc` (Node 24).
+- [Canvasly on Render](https://canvasly-loss.onrender.com)
+- Neon PostgreSQL in Singapore, branch `production`, database `neondb`
+- Cloudflare Worker `wss://live-board-signaling.chetansenta.workers.dev`
+
+## Render web service and Neon database
+
+1. Create a Neon PostgreSQL project for staging. Create a Render Node Web Service from the GitHub repository on `main`, in a region near the database. Leave Root Directory blank so Render reads the root `.nvmrc` (Node 24).
 2. Set the commands and health check below. Configure the environment variables before the first build, including the HTTPS app origin and the signaling Worker URL.
 
 | Render setting | Value |
@@ -14,8 +20,8 @@
 | Health Check Path | `/api/health` |
 | Pre-Deploy Command (paid service) | `npm run db:migrate` |
 
-3. Set the web service's `DATABASE_URL` to the database's internal URL. If your service has no pre-deploy command, run `npm run db:migrate` from a trusted terminal with the staging database's external URL supplied as `DATABASE_URL` before deploying. Repeat when you add migrations. Use a fresh database for the initial migration and keep demo seeding local or in CI.
-4. Deploy and verify `/api/health` returns HTTP 200. Create a test account and board, draw, reload to verify persistence, share, and export. Rebuild after changes to `NEXT_PUBLIC_` variables because Next.js embeds them at build time.
+3. Set the web service's `DATABASE_URL` to the pooled Neon URL. Before deploying, run `npm run db:migrate` from a trusted terminal with the direct Neon URL supplied as `DATABASE_URL` for that command. Both URLs must target the same Neon branch and database. Repeat when you add migrations. Store credentials in Render's Environment settings and keep demo seeding local or in CI.
+4. Deploy and verify `/api/health` returns HTTP 200. Create a test account and board, draw, reload to verify persistence, share, and export. Rebuild after changes to `NEXT_PUBLIC_` variables because Next.js embeds them at build time. The health check confirms database connectivity. If sign-up logs show `relation "users" does not exist`, verify the migration ran on the database Render uses.
 
 | Variable | Purpose |
 | --- | --- |
