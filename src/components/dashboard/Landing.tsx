@@ -22,7 +22,7 @@ const CONTAINER = "mx-auto w-full max-w-[75rem] px-4 sm:px-6 lg:px-8";
 
 function Wordmark() {
   return (
-    <Link href="/" className="inline-flex shrink-0 items-center gap-2 rounded-lg font-semibold text-text-strong">
+    <Link prefetch={false} href="/" className="inline-flex shrink-0 items-center gap-2 rounded-lg font-semibold text-text-strong">
       <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-text-strong font-black text-surface">C</span>
       Canvasly
     </Link>
@@ -37,8 +37,8 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
         <div className={`${CONTAINER} flex items-center justify-between gap-2 py-2`}>
           <Wordmark />
           <nav aria-label="Account" className="flex gap-1 sm:gap-2">
-            <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link href="/login">Sign in</Link></Button>
-            <Button asChild className="h-11 px-2 sm:px-4"><Link href="/signup">Create account</Link></Button>
+            <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/login">Sign in</Link></Button>
+            <Button asChild className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/signup">Create account</Link></Button>
           </nav>
         </div>
       </header>
@@ -51,7 +51,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
             </h1>
             <p className="text-base text-text-muted sm:text-lg">Draw, plan, and share ideas together.</p>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button asChild size="lg" className="px-4"><Link href="/signup">Start drawing, free <ArrowRight aria-hidden="true" /></Link></Button>
+              <Button asChild size="lg" className="px-4"><Link prefetch={false} href="/signup">Start drawing, free <ArrowRight aria-hidden="true" /></Link></Button>
               <Button asChild variant="outline" size="lg" className="px-4"><a href={`#${JOIN_ID}`}>Try without an account</a></Button>
             </div>
             {!dbReady && <p className="text-sm text-text-muted">Board access will be available once the database is configured.</p>}
@@ -65,7 +65,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
               <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
             </div>
             <Button asChild variant="outline" className="min-h-11 w-full border-border-strong">
-              <Link href="/signup">Create an account to save boards</Link>
+              <Link prefetch={false} href="/signup">Create an account to save boards</Link>
             </Button>
             <p className="mt-3 text-sm text-text-muted">Private boards require sign-in and an invite.</p>
           </section>
@@ -94,8 +94,8 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Wordmark /><p className="text-sm text-text-muted">Draw, plan, and share ideas together.</p></div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-text-muted [&_a]:rounded [&_a:hover]:underline">
             <a href={REPOSITORY}>GitHub</a>
-            <Link href="/privacy">Privacy</Link>
-            <Link href="/terms">Terms</Link>
+            <Link prefetch={false} href="/privacy">Privacy</Link>
+            <Link prefetch={false} href="/terms">Terms</Link>
             <a href={`${REPOSITORY}/issues`}>Contact</a>
           </nav>
           <p className="text-sm text-text-muted">© {new Date().getFullYear()} Canvasly</p>

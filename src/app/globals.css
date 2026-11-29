@@ -416,7 +416,7 @@ body:has(.app-menu[data-state="open"], .board-tool-tooltip[data-state="delayed-o
 }
 
 @keyframes landing-enter {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.85; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
