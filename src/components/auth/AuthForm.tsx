@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, Circle, CircleAlert, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { PASSWORD_RULES, PASSWORD_STRENGTH_LABELS, passwordStrength } from "@/lib/password";
 import { signInSchema, signUpSchema } from "@/lib/rooms/schemas";
 import { Button } from "@/components/ui/button";
 import { AuthField } from "./AuthField";
@@ -23,20 +24,33 @@ type AuthValues = z.infer<typeof loginSchema>;
 const loadingClass = "motion-safe:animate-spin";
 const authLinkClass = "inline-flex min-h-11 items-center rounded font-medium text-text-strong underline-offset-4 hover:underline";
 
+const strengthColors = ["", "bg-danger", "bg-[color-mix(in_srgb,var(--warning)_60%,var(--text-strong))]", "bg-border-active", "bg-success"];
+
 function PasswordRequirements({ password }: { password: string }) {
-  const longEnough = password.length >= 8;
-  const strength = password.length === 0 ? 0 : !longEnough ? 1 :
-    password.length >= 14 && new Set(password).size >= 8 ? 3 : 2;
-  const strengthLabel = ["Empty", "Weak", "Fair", "Strong"][strength];
-  const LengthIcon = longEnough ? Check : Circle;
+  const strength = passwordStrength(password);
+  const strengthLabel = PASSWORD_STRENGTH_LABELS[strength];
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-text-muted">
-      <span className="inline-flex items-center gap-1"><LengthIcon aria-hidden="true" className="size-3.5" /><span className="sr-only">{longEnough ? "Met: " : "Required: "}</span>At least 8 characters</span>
-      {password && <span className="inline-flex items-center gap-1.5">
-        <meter min={0} max={3} value={strength} aria-label="Estimated password strength" aria-valuetext={strengthLabel} className="h-2 w-10" />
-        {strengthLabel}
-      </span>}
+    <div className="grid gap-2 text-xs text-text-muted sm:grid-cols-[1fr_6rem]">
+      <ul aria-label="Password requirements" className="flex flex-wrap gap-x-2 gap-y-0.5">
+        {PASSWORD_RULES.map(({ label, test }) => {
+          const met = test(password);
+          const Icon = met ? Check : Circle;
+          return <li key={label} className="inline-flex items-center gap-1">
+            <Icon aria-hidden="true" className={`size-3 shrink-0 ${met ? "text-success" : ""}`} />
+            <span className="sr-only">{met ? "Met: " : "Required: "}</span>{label}
+          </li>;
+        })}
+      </ul>
+      <div className="space-y-1">
+        <div role="meter" aria-label="Estimated password strength" aria-valuemin={0} aria-valuemax={4}
+          aria-valuenow={strength} aria-valuetext={strengthLabel} className="grid grid-cols-4 gap-1">
+          {[1, 2, 3, 4].map((segment) => (
+            <span key={segment} aria-hidden="true" className={`h-1.5 rounded-full ${segment <= strength ? strengthColors[strength] : "bg-border-strong"}`} />
+          ))}
+        </div>
+        <p aria-live="polite" aria-atomic="true" className="text-xs font-medium text-text-strong">{strengthLabel}</p>
+      </div>
     </div>
   );
 }
@@ -79,6 +93,7 @@ export function AuthForm({ mode, nextPath, googleEnabled }: {
         const message = error.status === 429
           ? "Too many attempts. Try again in a minute."
           : duplicate ? "An account already exists for this email."
+          : !isLogin && error.code === "PASSWORD_REQUIREMENTS" ? "Use at least 8 characters, a number, and upper and lower case letters."
           : isLogin ? "Incorrect email or password" : "Could not create your account. Try again.";
         setServerError({ message, duplicate });
         setAnnouncement(message);
@@ -181,10 +196,10 @@ export function AuthForm({ mode, nextPath, googleEnabled }: {
         </Button>
       </form>
       {!isLogin && (
-        <p className="mt-2 text-center text-xs leading-snug text-text-muted">
+        <p className="mt-2 text-center text-[13px] leading-snug text-balance text-text-muted">
           By creating an account you agree to the{" "}
-          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="rounded underline">Terms</Link> and{" "}
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="rounded underline">Privacy Policy</Link>.
+          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 items-center rounded underline underline-offset-4 hover:text-text-strong">Terms</Link> and{" "}
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 items-center rounded whitespace-nowrap underline underline-offset-4 hover:text-text-strong">Privacy Policy</Link>.
         </p>
       )}
       <p className="text-center text-sm text-text-muted">

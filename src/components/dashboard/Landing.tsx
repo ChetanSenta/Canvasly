@@ -3,32 +3,23 @@ import Link from "next/link";
 import { ArrowRight, Cloud, Share2, Users } from "lucide-react";
 import { JoinRoomForm } from "@/components/rooms/JoinRoomForm";
 import { Button } from "@/components/ui/button";
-import { canvaslyFont, Wordmark } from "@/components/Wordmark";
+import { canvaslyFont } from "@/components/Wordmark";
+import { SITE_CONTAINER, SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
 const FEATURES = [
   { icon: Cloud, title: "Boards save automatically", body: "Pick up where you left off from any device." },
   { icon: Share2, title: "Share with a link", body: "Invite by link or add people by email as editors or viewers." },
   { icon: Users, title: "Join without an account", body: "Open a public link and start drawing as a guest." },
 ];
-const REPOSITORY = "https://github.com/ChetanSenta/live_board";
 const JOIN_ID = "join-board";
-const CONTAINER = "mx-auto w-full max-w-[75rem] px-4 sm:px-6 lg:px-8";
 
 export function Landing({ dbReady }: { dbReady: boolean }) {
   return (
     <div className={`${canvaslyFont.className} flex min-h-dvh flex-col bg-canvas text-text`}>
       <a href="#landing-main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-modal focus:rounded-lg focus:bg-surface focus:p-3">Skip to content</a>
-      <header className="landing-header sticky top-0 z-toolbar border-b border-border bg-canvas/95 pt-[env(safe-area-inset-top)]">
-        <div className={`${CONTAINER} flex items-center justify-between gap-2 py-2`}>
-          <Wordmark />
-          <nav aria-label="Account" className="flex gap-1 sm:gap-2">
-            <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-in">Sign in</Link></Button>
-            <Button asChild className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-up">Create account</Link></Button>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
 
-      <main id="landing-main" tabIndex={-1} className={`${CONTAINER} flex flex-1 flex-col justify-center gap-8 py-6 sm:py-8 lg:gap-10`}>
+      <main id="landing-main" tabIndex={-1} className={`${SITE_CONTAINER} flex flex-1 flex-col justify-center gap-8 py-6 sm:py-8 lg:gap-10`}>
         <section className="grid items-start gap-4 lg:grid-cols-[1fr_1fr] lg:gap-x-12" aria-labelledby="landing-title">
           <div className="landing-enter space-y-4 lg:row-span-2 lg:self-center">
             <h1 id="landing-title" className="max-w-[13ch] text-balance text-[clamp(2.25rem,5vw,4.5rem)] leading-[1.06] font-semibold tracking-tight text-text-strong">
@@ -74,18 +65,7 @@ export function Landing({ dbReady }: { dbReady: boolean }) {
         </section>
       </main>
 
-      <footer className="border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-        <div className={`${CONTAINER} flex flex-col gap-3 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between`}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Wordmark /><p className="text-sm text-text-muted">Draw, plan, and share ideas together.</p></div>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-text-muted [&_a]:rounded [&_a:hover]:underline">
-            <a href={REPOSITORY}>GitHub</a>
-            <Link prefetch={false} href="/privacy">Privacy</Link>
-            <Link prefetch={false} href="/terms">Terms</Link>
-            <a href={`${REPOSITORY}/issues`}>Contact</a>
-          </nav>
-          <p className="text-sm text-text-muted">© {new Date().getFullYear()} Canvasly</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

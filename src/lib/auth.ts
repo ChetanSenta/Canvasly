@@ -1,3 +1,5 @@
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { passwordSchema } from "@/lib/rooms/schemas";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/db";
@@ -52,6 +54,18 @@ export const auth = betterAuth({
     schema,
     usePlural: true,
   }),
+  hooks: {
+    before: createAuthMiddleware(async (context) => {
+      if (context.path !== "/sign-up/email") return;
+      const password = passwordSchema.safeParse(context.body?.password);
+      if (!password.success) {
+        throw new APIError("BAD_REQUEST", {
+          code: "PASSWORD_REQUIREMENTS",
+          message: password.error.issues[0].message,
+        });
+      }
+    }),
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

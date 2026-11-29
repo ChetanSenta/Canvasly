@@ -1,3 +1,4 @@
+import { PASSWORD_RULES } from "@/lib/password";
 import { z } from "zod";
 import { ROOM_ID_PATTERN } from "./id";
 import { ROOM_ROLES, ROOM_VISIBILITIES } from "./permissions";
@@ -64,8 +65,11 @@ export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 
 export const passwordSchema = z
   .string()
-  .min(8, "Password must be at least 8 characters")
-  .max(128, "Password is too long");
+  .max(128, "Password is too long")
+  .superRefine((value, context) => {
+    const missing = PASSWORD_RULES.find((rule) => !rule.test(value));
+    if (missing) context.addIssue({ code: "custom", message: `Password needs: ${missing.label.toLowerCase()}.` });
+  });
 
 export const signInSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email"),

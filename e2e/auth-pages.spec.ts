@@ -50,11 +50,11 @@ for (const colorScheme of ["light", "dark"] as const) {
 
           if (signup) await page.getByLabel("Name", { exact: true }).fill("Canvasly Test");
           await email.fill("auth-test@example.invalid");
-          await password.fill("sample-password-23");
+          await password.fill("Sample-password-23");
           if (signup) {
             await confirm.fill("different");
             await expect(page.getByText("Passwords do not match", { exact: true })).toBeVisible();
-            await confirm.fill("sample-password-23");
+            await confirm.fill("Sample-password-23");
             await expect(page.getByText("Passwords match", { exact: true })).toBeVisible();
           }
           await take("filled");
@@ -124,8 +124,8 @@ test.describe("guest auth flows", () => {
     await page.goto("/sign-up");
     await page.getByLabel("Name", { exact: true }).fill("Canvasly Test");
     await page.getByLabel("Email", { exact: true }).fill(process.env.PLAYWRIGHT_EMAIL ?? "demo@liveboard.dev");
-    await page.getByLabel("Password", { exact: true }).fill("unused-test-phrase");
-    await page.getByLabel("Confirm password", { exact: true }).fill("unused-test-phrase");
+    await page.getByLabel("Password", { exact: true }).fill("Unused-test-phrase23");
+    await page.getByLabel("Confirm password", { exact: true }).fill("Unused-test-phrase23");
     await page.getByRole("button", { name: "Create account", exact: true }).click();
     await expect(page.getByRole("link", { name: "Sign in instead" })).toBeVisible();
   });

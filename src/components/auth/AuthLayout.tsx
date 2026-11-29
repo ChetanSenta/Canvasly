@@ -7,15 +7,15 @@ import { Button } from "@/components/ui/button";
 export function AuthLayout({ isLogin, children }: { isLogin: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-text">
-      <header className="px-4 pt-2 sm:px-6">
-        <Button variant="ghost" asChild className="h-11 px-3">
+      <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 pt-2 sm:px-6">
+        <Button variant="ghost" asChild className="h-11 justify-self-start px-3">
           <Link href="/"><ArrowLeft aria-hidden="true" />Back to home</Link>
         </Button>
+        <Wordmark />
       </header>
       <main className="flex flex-1 items-center justify-center px-4 py-2 sm:px-6">
         <section aria-labelledby="auth-title" className="landing-enter w-full max-w-[420px] rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-8 sm:shadow-menu">
           <div className="mb-4 space-y-1 text-center">
-            <Wordmark />
             <h1 id="auth-title" className="text-2xl font-semibold tracking-tight text-text-strong">
               {isLogin ? "Welcome back" : "Create your account"}
             </h1>

@@ -435,7 +435,34 @@ body:has(.app-menu[data-state="open"], .board-tool-tooltip[data-state="delayed-o
 
 
 .auth-field:focus-visible {
+  border-color: transparent;
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
+}
+
+.auth-field[aria-invalid="true"]:focus-visible {
+  outline-color: var(--danger);
+}
+
+.auth-password-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+@media print {
+  .legal-page {
+    background: white;
+    color: black;
+  }
+
+  .legal-page article :is(h1, h2, p, a) {
+    color: black;
+  }
+
+  .legal-page article :is(aside, section) {
+    background: transparent;
+    border-color: #aaa;
+  }
 }

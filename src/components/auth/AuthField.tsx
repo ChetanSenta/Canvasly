@@ -62,7 +62,7 @@ export function AuthField({ label, autoComplete, placeholder, type, field, error
             aria-label={visible ? "Hide password" : "Show password"}
             aria-pressed={visible}
             onClick={() => setVisible(!visible)}
-            className="absolute end-0 top-0 size-11 rounded-md p-0 text-text-muted"
+            className="auth-password-toggle absolute end-0 top-0 size-11 rounded-md p-0 text-text-muted"
           >
             {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
           </Button>
