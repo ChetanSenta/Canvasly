@@ -2,9 +2,11 @@
 
 **Draw, plan, and share ideas together.**
 
+**Live site** · [canvasly-loss.onrender.com](https://canvasly-loss.onrender.com)
+
 Canvasly is a browser-based collaborative whiteboard for sketching ideas, mapping workflows, and working on diagrams together. Create a board, share its link or room ID, and see collaborators' drawings and cursors as they work.
 
-[Open the staging demo](https://canvasly-loss.onrender.com) · [Deployment guide](docs/DEPLOY.md) · [Accessibility checklist](docs/ACCESSIBILITY.md)
+[Deployment guide](docs/DEPLOY.md) · [Accessibility checklist](docs/ACCESSIBILITY.md)
 
 ![Canvasly preview with connected shapes and a collaborator cursor](public/canvas-preview.svg)
 
