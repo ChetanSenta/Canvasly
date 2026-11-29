@@ -4,7 +4,7 @@ import { getSessionCookie } from "better-auth/cookies";
 /**
  * Next.js 16 proxy (formerly middleware).
  *
- * Only the dashboard alias is hard-protected here; `/` renders the landing
+ * Only the dashboard is hard-protected here; `/` renders the landing
  * page for guests, and `/r/[roomId]` performs full room authorization on the
  * server (guests may legitimately open public-link rooms). API routes check
  * sessions themselves.

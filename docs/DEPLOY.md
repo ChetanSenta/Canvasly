@@ -14,6 +14,7 @@
 | `DATABASE_URL` | Runtime PostgreSQL connection string |
 | `BETTER_AUTH_SECRET` | Server-only secret, at least 32 characters. Generate with `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Canonical HTTPS origin, without a path |
+| `NEXT_PUBLIC_APP_URL` | Optional public origin for canonical and social metadata. Defaults to `BETTER_AUTH_URL` |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | Optional comma-separated exact origins for additional trusted deployments |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials. Register `<app origin>/api/auth/callback/google` |
 | `NEXT_PUBLIC_WEBRTC_SIGNALING_URLS` | Comma-separated WSS signaling URLs |

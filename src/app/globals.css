@@ -405,3 +405,30 @@ body:has(.app-menu[data-state="open"], .board-tool-tooltip[data-state="delayed-o
   color: var(--text-muted);
   opacity: 1;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-enter {
+    animation: landing-enter 200ms ease-out both;
+  }
+
+  .landing-enter:nth-child(2) { animation-delay: 40ms; }
+  .landing-enter:nth-child(3) { animation-delay: 80ms; }
+}
+
+@keyframes landing-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@supports (animation-timeline: scroll()) {
+  .landing-header {
+    animation: landing-header-border 1ms linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 16px;
+  }
+}
+
+@keyframes landing-header-border {
+  from { border-bottom-color: transparent; }
+  to { border-bottom-color: var(--border); }
+}

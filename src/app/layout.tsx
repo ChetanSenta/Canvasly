@@ -3,7 +3,7 @@ import "./globals.css";
 import { ThemeInit } from "@/components/ThemeInit";
 import { Toaster } from "@/components/ui/sonner";
 
-const appOrigin = process.env.BETTER_AUTH_URL?.trim();
+const appOrigin = process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.BETTER_AUTH_URL?.trim();
 
 export const metadata: Metadata = {
   metadataBase: appOrigin ? new URL(appOrigin) : undefined,

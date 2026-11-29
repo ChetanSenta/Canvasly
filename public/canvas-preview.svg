@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="272" viewBox="0 0 640 272">
+  <style>
+    :root{--paper:#faf9f6;--dot:#d7d1c5;--bar:#fffdf8;--ink:#302b26}
+    @media(prefers-color-scheme:dark){:root{--paper:#1b1b1b;--dot:#42403c;--bar:#282727;--ink:#f5f0e7}}
+  </style>
+  <defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1" fill="var(--dot)"/></pattern></defs>
+  <path d="M0 0h640v272H0z" fill="var(--paper)"/>
+  <path d="M0 0h640v272H0z" fill="url(#dots)"/>
+  <rect x="226" y="18" width="188" height="35" rx="12" fill="var(--bar)" stroke="var(--dot)"/>
+  <g fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m248 28 12 6-6 2-2 6z"/>
+    <rect x="277" y="29" width="13" height="12" rx="2"/>
+    <circle cx="320" cy="35" r="6"/>
+    <path d="m344 35 12 0m-4-4 4 4-4 4m28-9h12m-6 0v11"/>
+  </g>
+  <rect x="66" y="104" width="180" height="80" rx="16" fill="#f7df9e" stroke="#a67222" stroke-width="2"/>
+  <path d="M255 144h100m-9-8 9 8-9 8" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m468 83 104 61-104 61-104-61z" fill="#e7d5f7" stroke="#795197" stroke-width="2" stroke-linejoin="round"/>
+  <g fill="#302b26" font-family="system-ui,sans-serif" font-size="17" font-weight="600" text-anchor="middle">
+    <text x="156" y="150">Collect ideas</text><text x="468" y="150">Choose a plan</text>
+  </g>
+  <path d="m352 189 17 6-8 4-3 8z" fill="#6b4690" stroke="var(--paper)" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="367" y="201" width="60" height="26" rx="7" fill="#6b4690"/>
+  <text x="397" y="219" fill="#fff" font-family="system-ui,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Maya</text>
+</svg>

@@ -1,48 +1,38 @@
-import { Dashboard } from "@/components/dashboard/Dashboard";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Landing } from "@/components/dashboard/Landing";
-import { RoomStatusPage } from "@/components/rooms/RoomStatusPage";
 import { isDatabaseConfigured } from "@/db";
-import { listRoomsForUser } from "@/lib/rooms/service";
-import { getSession, userColor } from "@/lib/session";
+import { getSession } from "@/lib/session";
 
-export async function generateMetadata() {
-  const session = await getSession();
-  return { title: session ? "My boards | Canvasly" : "Canvasly | Collaborative whiteboard" };
-}
+const origin = process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.BETTER_AUTH_URL?.trim();
+const canonical = origin ? new URL("/", origin).href : undefined;
+
+export const metadata: Metadata = {
+  title: "Canvasly | Collaborative whiteboard",
+  alternates: canonical ? { canonical } : undefined,
+};
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const session = await getSession();
-  if (!session) return <Landing dbReady={isDatabaseConfigured()} />;
+  if (await getSession()) redirect("/dashboard");
 
-  let rooms: Awaited<ReturnType<typeof listRoomsForUser>> | null = null;
-  try {
-    rooms = await listRoomsForUser(session.user.id);
-  } catch (error) {
-    console.error("[home] could not load boards:", error);
-  }
-
-  if (!rooms) {
-    return <RoomStatusPage kind="setup" signedIn />;
-  }
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Canvasly",
+    description: "Draw, plan, and share ideas together.",
+    applicationCategory: "CollaborationApplication",
+    operatingSystem: "Web",
+    ...(canonical && { url: canonical }),
+  };
 
   return (
-    <Dashboard
-      user={{
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-        color: userColor(session.user),
-        image: session.user.image ?? null,
-      }}
-      rooms={rooms.map((room) => ({
-        id: room.id,
-        name: room.name,
-        role: room.role,
-        visibility: room.visibility,
-        lastEditedAt: room.lastEditedAt.toISOString(),
-      }))}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+      }} />
+      <Landing dbReady={isDatabaseConfigured()} />
+    </>
   );
 }
