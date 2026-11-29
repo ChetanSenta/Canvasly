@@ -52,3 +52,52 @@ test("health response and security headers", async ({ request }) => {
   expect(response.headers()["cache-control"]).toBe("no-store");
   expect(response.headers()["x-frame-options"]).toBe("DENY");
 });
+
+test("remote cursor arrows remain visible to both collaborators after switching tabs", async ({ page, browser, baseURL }) => {
+  const headers = { origin: new URL(baseURL!).origin };
+  const response = await page.request.post("/api/rooms", { headers, data: { visibility: "public-link" } });
+  expect(response.status()).toBe(201);
+  const { room: { id } } = await response.json();
+  const guests = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } });
+
+  try {
+    const [sender, firstPeer, secondPeer] = await Promise.all([
+      guests.newPage(), guests.newPage(), guests.newPage(),
+    ]);
+    await Promise.all([sender, firstPeer, secondPeer].map((tab) => tab.goto(`/r/${id}`)));
+    for (const tab of [sender, firstPeer, secondPeer]) {
+      await expect(tab.getByText("Live, 3 people", { exact: true })).toBeVisible();
+    }
+
+    await sender.getByRole("button", { name: "Draw", exact: true }).hover();
+    const peerCursors = [firstPeer, secondPeer].map((tab) => tab.getByTestId("remote-cursor"));
+    for (const cursor of peerCursors) {
+      await expect(cursor.locator("svg")).toBeVisible();
+      await expect(cursor.locator("span")).toHaveText(/\S/);
+    }
+    await expect(sender.getByTestId("remote-cursor")).toHaveCount(0);
+
+    const lastPosition = await peerCursors[0].evaluate((cursor) => cursor.style.transform);
+    await sender.getByRole("button", { name: "Zoom in", exact: true }).hover();
+    // Moving out of the document represents taking the mouse to the browser tabs.
+    await sender.locator("[data-board-cursor-surface]").first().dispatchEvent("pointerout", {
+      pointerType: "mouse",
+      relatedTarget: null,
+      bubbles: true,
+    });
+    await firstPeer.bringToFront();
+    for (const cursor of peerCursors) {
+      await expect(cursor.locator("svg")).toBeInViewport();
+      expect(await cursor.evaluate((element) => element.style.transform)).toBe(lastPosition);
+    }
+
+    await sender.bringToFront();
+    await sender.mouse.move(350, 250);
+    for (const cursor of peerCursors) {
+      await expect.poll(() => cursor.evaluate((element) => element.style.transform)).not.toBe(lastPosition);
+    }
+  } finally {
+    await guests.close();
+    expect((await page.request.delete(`/api/rooms/${id}`, { headers })).ok()).toBeTruthy();
+  }
+});

@@ -195,13 +195,6 @@ export function AuthForm({ mode, nextPath, googleEnabled }: {
           {isLogin ? (pending ? "Signing in…" : "Sign in") : (pending ? "Creating account…" : "Create account")}
         </Button>
       </form>
-      {!isLogin && (
-        <p className="mt-2 text-center text-[13px] leading-snug text-balance text-text-muted">
-          By creating an account you agree to the{" "}
-          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 items-center rounded underline underline-offset-4 hover:text-text-strong">Terms</Link> and{" "}
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 items-center rounded whitespace-nowrap underline underline-offset-4 hover:text-text-strong">Privacy Policy</Link>.
-        </p>
-      )}
       <p className="text-center text-sm text-text-muted">
         {isLogin ? "New to Canvasly?" : "Already have an account?"}{" "}
         <Link href={isLogin ? "/sign-up" : signInHref} className={authLinkClass}>{isLogin ? "Create an account" : "Sign in"}</Link>

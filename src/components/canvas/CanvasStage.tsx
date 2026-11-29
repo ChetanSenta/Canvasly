@@ -2,7 +2,7 @@
 
 import { CANVAS_ID, isCanvasShortcut } from "@/lib/canvasKeyboard";
 
-import { useEffect, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Stage, Layer, Shape as KonvaShape, Line, Arrow, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Context } from "konva/lib/Context";
@@ -32,7 +32,6 @@ import { IMAGE_FILE_ACCEPT, createImageElement, isImageFile } from "@/lib/image"
 import { expandGroupSelection } from "@/lib/groups";
 import { viewportWorldRect, isElementVisible } from "@/lib/culling";
 import { ImageNode } from "./ImageNode";
-import { setLocalCursor } from "@/lib/collab/room";
 import { undoManager } from "@/lib/collab/undo";
 import { useUndoKeyboard } from "@/hooks/useUndoKeyboard";
 
@@ -50,7 +49,7 @@ function dashFor(style: BoardElement["strokeStyle"], sw: number): number[] | und
   return undefined;
 }
 
-function ElementNode({
+const ElementNode = memo(function ElementNode({
   el: source,
   editingLabel,
   dimmed,
@@ -192,7 +191,7 @@ function ElementNode({
         />
       );
   }
-}
+});
 
 export function CanvasStage() {
   const theme = useThemeStore((s) => s.theme);
@@ -226,35 +225,6 @@ export function CanvasStage() {
   const isShapeDrawingRef = useRef(false);
   const [shapeDraft, setShapeDraft] = useState<LibElement | null>(null);
 
-  // ---- Remote cursor broadcast (Phase 9) ----
-  // Throttled (~25 Hz) with a trailing send so the final position lands even
-  // when the pointer stops inside the throttle window. No-op outside a room.
-  const cursorSentAtRef = useRef(0);
-  const cursorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cursorPendingRef = useRef<{ x: number; y: number } | null>(null);
-
-  const flushCursor = () => {
-    cursorTimerRef.current = null;
-    cursorSentAtRef.current = performance.now();
-    setLocalCursor(cursorPendingRef.current);
-  };
-
-  const broadcastCursor = (world: { x: number; y: number } | null) => {
-    cursorPendingRef.current = world;
-    if (world === null) {
-      if (cursorTimerRef.current) {
-        clearTimeout(cursorTimerRef.current);
-        cursorTimerRef.current = null;
-      }
-      setLocalCursor(null);
-      return;
-    }
-    if (cursorTimerRef.current) return; // flush sends the latest position
-    const wait = 40 - (performance.now() - cursorSentAtRef.current);
-    if (wait <= 0) flushCursor();
-    else cursorTimerRef.current = setTimeout(flushCursor, wait);
-  };
-
   const select = useSelectInteraction();
   useSelectionKeyboard();
   useUndoKeyboard();
@@ -266,7 +236,6 @@ export function CanvasStage() {
     registerStage(stageRef.current);
     return () => {
       registerStage(null);
-      if (cursorTimerRef.current) clearTimeout(cursorTimerRef.current);
     };
   }, []);
 
@@ -437,9 +406,18 @@ export function CanvasStage() {
     setContextMenu({ ...pos, open: true });
   };
 
-  // Union bounds of the current selection (for the selection UI)
-  const selectedEls = elements.filter((el) => select.selectedIds.includes(el.id));
-  const selection = selectedEls.length ? selectionFrame(selectedEls) : null;
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selection = useMemo(() => {
+    if (selectedIdSet.size === 0) return null;
+    const selectedElements = elements.filter((element) => selectedIdSet.has(element.id));
+    return selectedElements.length ? selectionFrame(selectedElements) : null;
+  }, [elements, selectedIdSet]);
+  const canvasOptions = useMemo(() => elements.map((element, index) => (
+    <div key={element.id} id={`canvas-element-${element.id}`} role="option"
+      aria-selected={selectedIdSet.has(element.id)} className="sr-only">
+      {elementKindLabel(element)} {index + 1}{element.text ? `, ${element.text}` : ""}
+    </div>
+  )), [elements, selectedIdSet]);
 
   // The text element (draft or committed) currently open in the textarea
   const editingEl = editingTextId
@@ -864,9 +842,6 @@ export function CanvasStage() {
     const stage = e.target.getStage();
     const pos = stage?.getPointerPosition();
 
-    // Share our pointer with peers in the room (world coords).
-    if (pos) broadcastCursor(toWorld(pos));
-
     // Select tool drag (move/resize/rotate/marquee)
     if (stage) stage.container().style.cursor = activeTool === "select" && canEdit && !isHandMode ? select.cursorAt(e) : canvasCursor;
     if (activeTool === "select") {
@@ -972,6 +947,7 @@ export function CanvasStage() {
   return (
     <div
       ref={containerRef}
+      data-board-cursor-surface=""
       className="pointer-events-auto absolute inset-0 bg-canvas overflow-hidden"
       onContextMenu={handleContextMenu}
       onDragOver={(e) => {
@@ -1017,12 +993,7 @@ export function CanvasStage() {
         onKeyDown={handleCanvasKey}
         className="pointer-events-none absolute inset-0 z-overlay"
       >
-        {elements.map((element, index) => (
-          <div key={element.id} id={`canvas-element-${element.id}`} role="option"
-            aria-selected={selectedIds.includes(element.id)} className="sr-only">
-            {elementKindLabel(element)} {index + 1}{element.text ? `, ${element.text}` : ""}
-          </div>
-        ))}
+        {canvasOptions}
       </div>
       <Stage
         ref={stageRef}
@@ -1041,10 +1012,7 @@ export function CanvasStage() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={(e) => {
-          handlePointerUp(e);
-          broadcastCursor(null);
-        }}
+        onPointerLeave={handlePointerUp}
         onDblClick={handleDblClick}
         x={viewport.x}
         y={viewport.y}

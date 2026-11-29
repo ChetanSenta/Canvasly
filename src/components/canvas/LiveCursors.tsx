@@ -19,13 +19,14 @@ export function LiveCursors() {
   if (cursors.length === 0) return null;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-overlay overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-overlay overflow-hidden">
       {cursors.map((p) => {
         const cursor = p.cursor;
         if (!cursor) return null;
         return (
           <div
             key={p.clientId}
+            data-testid="remote-cursor"
             className="absolute top-0 left-0"
             style={{
               transform: `translate(${cursor.x * zoom + vpX}px, ${cursor.y * zoom + vpY}px)`,
@@ -33,7 +34,7 @@ export function LiveCursors() {
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
               <path
-                d="M1.5 1.5 L1.5 13.5 L5 10.2 L7.3 14.8 L9.6 13.7 L7.3 9.3 L11.8 9 Z"
+                d="M1.5 1.5 L14.5 6.5 L8.8 8.8 L6.5 14.5 Z"
                 fill={p.user.color}
                 stroke="#ffffff"
                 strokeWidth="1"
@@ -41,7 +42,7 @@ export function LiveCursors() {
               />
             </svg>
             <span
-              className="absolute left-4 top-3.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
+              className="absolute left-4 top-3.5 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
               style={{ backgroundColor: p.user.color, color: identityForeground(p.user.color) }}
             >
               {p.user.name}

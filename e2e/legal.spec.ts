@@ -52,14 +52,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByRole("heading", { name: "Terms", level: 1 })).toBeVisible();
     });
 
-    test("password feedback and terms notice at each size", async ({ page }, testInfo) => {
+    test("password feedback at each size", async ({ page }, testInfo) => {
       test.setTimeout(60_000);
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         await page.goto("/sign-up");
         const field = page.getByLabel("Password", { exact: true });
         const strength = page.getByRole("meter", { name: "Estimated password strength" });
-        const notice = page.locator("p").filter({ hasText: "By creating an account" });
         const take = (state: string) => page.screenshot({ path: testInfo.outputPath(`signup-${width}-${state}.png`), fullPage: true });
         for (const [password, label, value] of samples) {
           await field.fill(password);
@@ -95,10 +94,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         const toggle = page.getByRole("button", { name: "Show password" }).first();
         await expect(toggle).toBeFocused();
         await expect(toggle).toHaveCSS("box-shadow", "none");
-        await expect(notice.getByRole("link", { name: "Privacy Policy" })).toHaveCSS("white-space", "nowrap");
-        await expect(notice.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("target", "_blank");
         if (width === 390) await assertNoBlockingAxeViolations(page);
-        await take("terms-notice");
       }
     });
   });

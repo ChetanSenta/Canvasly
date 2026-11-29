@@ -130,7 +130,11 @@ export function ToolSettingsPanel() {
   const updateSettings = useUIStore((s) => s.updateToolSettings);
   const selectedIds = useUIStore((s) => s.selectedIds);
   const elements = useElementStore((s) => s.elements);
-  const selected = useMemo(() => elements.filter((el) => selectedIds.includes(el.id)), [elements, selectedIds]);
+  const selected = useMemo(() => {
+    if (!selectedIds.length) return [];
+    const ids = new Set(selectedIds);
+    return elements.filter((element) => ids.has(element.id));
+  }, [elements, selectedIds]);
   const editingSelection = selected.length > 0;
   const first = selected[0];
   const effective = editingSelection && first ? first : settings;

@@ -35,7 +35,7 @@ export function EmptyState() {
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-40 top-16 z-overlay flex overflow-y-auto px-4 lg:bottom-20 lg:top-24">
+    <div data-board-cursor-surface="" className="pointer-events-none absolute inset-x-0 bottom-40 top-16 z-overlay flex overflow-y-auto px-4 lg:bottom-20 lg:top-24">
       <div className="pointer-events-auto m-auto flex flex-col items-center gap-5 text-center">
         <div className="select-none">
           <h2 className="text-2xl font-semibold text-text-strong md:text-3xl">

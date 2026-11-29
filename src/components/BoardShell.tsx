@@ -2,7 +2,7 @@
 
 import { CANVAS_ID, isCanvasShortcut } from "@/lib/canvasKeyboard";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TopBar } from "@/components/toolbars/TopBar";
 import { LeftPanel } from "@/components/sidebars/LeftPanel";
 import { ZoomHistoryBar } from "@/components/toolbars/ZoomHistoryBar";
@@ -11,9 +11,10 @@ import { EmptyState } from "@/components/canvas/EmptyState";
 import { JoiningSkeleton } from "@/components/JoiningSkeleton";
 import { Toasts } from "@/components/ui/Toasts";
 import { useConnectionToasts } from "@/hooks/useConnectionToasts";
-import { enterRoom, leaveRoom } from "@/lib/collab/room";
+import { enterRoom, leaveRoom, setLocalCursor } from "@/lib/collab/room";
 import { bindSnapshotPersistence, disposeSnapshotPersistence } from "@/lib/collab/snapshot";
 import { useBoardAnnouncements } from "@/lib/store/boardAnnouncements";
+import { screenToWorld } from "@/lib/geometry";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useLibraryHotkeys } from "@/features/library/insert";
 import { libraryAdapter } from "@/features/library/adapter";
@@ -75,10 +76,44 @@ export function BoardShell({
     [user, roomId]
   );
 
+  const localCursor = useRef({
+    point: null as ReturnType<typeof screenToWorld> | null,
+    lastSent: -Infinity,
+    timer: null as ReturnType<typeof setTimeout> | null,
+  });
+
+  function publishCursor(point: ReturnType<typeof screenToWorld> | null) {
+    const cursor = localCursor.current;
+    if (point === null && cursor.point === null) return;
+    cursor.point = point;
+
+    if (point === null) {
+      if (cursor.timer !== null) clearTimeout(cursor.timer);
+      cursor.timer = null;
+      setLocalCursor(null);
+      return;
+    }
+
+    if (cursor.timer !== null) return;
+    const send = () => {
+      cursor.timer = null;
+      cursor.lastSent = performance.now();
+      setLocalCursor(cursor.point);
+    };
+    const delay = 40 - (performance.now() - cursor.lastSent);
+    if (delay > 0) cursor.timer = setTimeout(send, delay);
+    else send();
+  }
+
   useEffect(() => {
+    const cursor = localCursor.current;
     const persistence = enterRoom(roomId, localUser, { role, isGuest, roomName, visibility });
     void bindSnapshotPersistence({ roomId, canEdit, persistence });
     return () => {
+      if (cursor.timer !== null) clearTimeout(cursor.timer);
+      cursor.timer = null;
+      cursor.point = null;
+      cursor.lastSent = -Infinity;
       disposeSnapshotPersistence();
       leaveRoom();
     };
@@ -124,7 +159,28 @@ export function BoardShell({
   }, []);
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-canvas">
+    <div
+      className="relative h-dvh w-full overflow-hidden bg-canvas"
+      onPointerMove={(event) => {
+        const surface = event.target instanceof Element
+          ? event.target.closest("[data-board-cursor-surface]")
+          : null;
+        // Keep the last board position when the pointer moves to browser
+        // chrome or board controls, including when switching tabs.
+        if (!surface || !event.currentTarget.contains(surface)) return;
+
+        const { left, top } = event.currentTarget.getBoundingClientRect();
+        publishCursor(screenToWorld(
+          event.clientX - left,
+          event.clientY - top,
+          useUIStore.getState().viewport,
+        ));
+      }}
+      onPointerCancel={() => publishCursor(null)}
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch") publishCursor(null);
+      }}
+    >
       <a href={`#${CANVAS_ID}`} className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-modal focus:rounded-md focus:bg-surface focus:p-2">Skip to canvas</a>
       <TopBar
         user={user}
