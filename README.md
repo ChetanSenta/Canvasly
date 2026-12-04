@@ -1,6 +1,8 @@
 # Canvasly
 
-<img src="public/canvasly-logo.png" alt="Canvasly logo" width="112" />
+<img src="public/canvasly-logo.png" alt="Canvasly logo" width="160" />
+
+[Download the 4K logo](public/canvasly-logo-4k.png)
 
 **Draw, plan, and share ideas together.**
 

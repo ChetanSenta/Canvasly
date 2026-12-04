@@ -11,7 +11,7 @@ export const canvaslyFont = localFont({
 export function Wordmark() {
   return (
     <Link prefetch={false} href="/" className={`${canvaslyFont.className} inline-flex shrink-0 items-center gap-2 rounded-lg font-semibold text-text-strong`}>
-      <Image src="/canvasly-logo.png" alt="" width={32} height={32} />
+      <Image src="/canvasly-logo.png" alt="" width={44} height={44} />
       Canvasly
     </Link>
   );
