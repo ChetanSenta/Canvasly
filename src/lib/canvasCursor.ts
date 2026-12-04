@@ -35,7 +35,7 @@ const toolCursors: Record<ToolType, string> = {
   ellipse: "crosshair",
   line: "crosshair",
   arrow: "crosshair",
-  pencil: customCursor("M5 27l2-8L22 4l6 6-15 15z M19 7l6 6", 5, 27),
+  pencil: customCursor("M5 27l1-5 9-9 4 4-9 9z M13 15l4 4", 5, 27),
   text: "text",
   image: "crosshair",
   eraser: customCursor(`M${16 + ERASER_CURSOR_RADIUS} 16a${ERASER_CURSOR_RADIUS} ${ERASER_CURSOR_RADIUS} 0 1 1-${2 * ERASER_CURSOR_RADIUS} 0 a${ERASER_CURSOR_RADIUS} ${ERASER_CURSOR_RADIUS} 0 1 1 ${2 * ERASER_CURSOR_RADIUS} 0`, 16, 16),
