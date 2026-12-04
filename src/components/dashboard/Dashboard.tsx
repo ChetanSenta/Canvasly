@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { JoinRoomForm } from "@/components/rooms/JoinRoomForm";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { shareUrl } from "@/lib/share";
 import { formatRelativeTime } from "@/lib/format";
@@ -174,6 +175,7 @@ export function Dashboard({ user, rooms }: { user: BoardUser; rooms: DashboardRo
           </div>
           <div className="flex items-center gap-2">
             <JoinRoomForm compact className="w-full sm:w-64" />
+            <ThemeToggle />
             <UserMenu user={user} isGuest={false} nextPath="/" compact />
           </div>
         </div>

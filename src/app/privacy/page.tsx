@@ -19,7 +19,7 @@ const sections: LegalSection[] = [
   </> },
   { id: "retention-and-deletion", title: "Retention and deletion", body: <>
     <p>We keep saved boards and account records while they are needed to provide the service. Session records expire. Retention for technical logs and backups depends on the deployment and its providers.</p>
-    <p>Board owners can use the board’s options menu in the dashboard to delete a board. Copies in other browsers or exports may still exist. For account deletion, use the private contact below when available. Canvasly currently has no self-service account deletion page.</p>
+    <p>Board owners can use the board’s options menu in the dashboard to delete a board. Copies in other browsers or exports may still exist. To delete your account, open your account menu and choose Delete account. This removes your account, sessions, memberships and boards you own from Canvasly’s database. Boards owned by other people remain available to them.</p>
   </> },
   { id: "service-providers", title: "Service providers", body: <>
     <p>The deployment uses a web host, a PostgreSQL provider, and a signaling service to connect collaborators. The recommended setup uses Render or Vercel, Neon, and Cloudflare. The operator should confirm the providers active for this deployment.</p>

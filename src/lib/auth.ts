@@ -83,6 +83,7 @@ export const auth = betterAuth({
         }
       : {},
   user: {
+    deleteUser: { enabled: true },
     additionalFields: {
       color: {
         type: "string",
@@ -112,6 +113,7 @@ export const auth = betterAuth({
     customRules: {
       "/sign-in/email": { window: 60, max: 8 },
       "/sign-up/email": { window: 60, max: 5 },
+      "/delete-user": { window: 60, max: 5 },
       "/sign-in/social": { window: 60, max: 10 },
     },
   },

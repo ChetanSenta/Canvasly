@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Wordmark } from "@/components/Wordmark";
 import { Button } from "@/components/ui/button";
 
@@ -10,7 +11,8 @@ export function SiteHeader({ signedIn = false }: { signedIn?: boolean }) {
       <header className="landing-header sticky top-0 z-toolbar border-b border-border bg-canvas/95 pt-[env(safe-area-inset-top)]">
         <div className={`${SITE_CONTAINER} flex items-center justify-between gap-2 py-2`}>
           <Wordmark />
-          <nav aria-label="Account" className="flex gap-1 sm:gap-2">
+          <nav aria-label="Account" className="flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
             {signedIn ? <Button asChild className="h-11"><Link prefetch={false} href="/dashboard">My boards</Link></Button> : <>
             <Button asChild variant="ghost" className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-in">Sign in</Link></Button>
             <Button asChild className="h-11 px-2 sm:px-4"><Link prefetch={false} href="/sign-up">Create account</Link></Button>
