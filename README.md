@@ -1,5 +1,7 @@
 # Canvasly
 
+<img src="public/canvasly-logo.png" alt="Canvasly logo" width="112" />
+
 **Draw, plan, and share ideas together.**
 
 **Live site** · [canvasly-loss.onrender.com](https://canvasly-loss.onrender.com)

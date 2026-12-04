@@ -7,6 +7,9 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Draw, plan, and share ideas together.",
     start_url: "/",
     display: "standalone",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: [
+      { src: "/icon.png", sizes: "192x192", type: "image/png" },
+      { src: "/canvasly-logo.png", sizes: "512x512", type: "image/png" },
+    ],
   };
 }

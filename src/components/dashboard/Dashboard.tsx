@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/Wordmark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -163,16 +164,7 @@ export function Dashboard({ user, rooms }: { user: BoardUser; rooms: DashboardRo
     <div className="min-h-dvh bg-canvas text-text">
       <header className="sticky top-0 z-toolbar border-b border-border bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-text-strong text-surface"
-              aria-label="Canvasly home"
-            >
-              <span className="text-base font-black">C</span>
-            </Link>
-            <span className="text-sm font-semibold text-text-strong">Canvasly</span>
-          </div>
+          <Wordmark />
           <div className="flex items-center gap-2">
             <JoinRoomForm compact className="w-full sm:w-64" />
             <ThemeToggle />
